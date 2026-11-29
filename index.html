@@ -25,6 +25,7 @@
     <a data-page="home" class="active"><i>🏠</i><span>Min bil</span></a>
     <a data-page="log"><i>📖</i><span>Servicebok</span></a>
     <a data-page="entry"><i>➕</i><span>Ny service</span></a>
+    <a data-page="buy"><i>🛠</i><span>Planering</span></a>
     <a data-page="live" class="desktop-only"><i>🔌</i><span>Bilen live</span></a>
     <a data-page="explore" class="desktop-only"><i>🔎</i><span>Utforska</span></a>
     <a data-page="backup"><i>☁️</i><span>Synk & backup</span></a>
@@ -40,27 +41,29 @@
 <main id="main">
   <!-- MIN BIL -->
   <section id="page-home" class="page active">
-    <div class="hero card">
-      <div><div class="hero-img" id="heroImg"></div><div id="heroCredit" class="credit"></div></div>
+    <div class="hero card no-img">
+      <div hidden><div class="hero-img" id="heroImg"></div><div id="heroCredit" class="credit"></div></div>
       <div class="hero-info">
         <h1 id="heroName">–</h1>
         <div class="muted" id="heroModel"></div>
-        <dl class="facts" id="heroFacts"></dl>
+        <div id="heroFacts"></div>
         <div class="row gap">
           <button class="primary" data-goto="entry">➕ Ny service</button>
           <button class="ghost" data-goto="car">Redigera bil</button>
         </div>
       </div>
     </div>
+    <div class="card" id="specCard"></div>
     <div class="card" id="regCard"></div>
+    <div class="card" id="buyCard" hidden></div>
     <div class="grid2">
       <div class="card">
-        <h2>Servicebehov (CBS)</h2>
-        <div id="cbsList" class="cbs"></div>
+        <h2 class="fold-head" data-fold="cbs" data-fold-default="closed">Servicebehov (CBS) <span class="muted fold-sum" id="cbsSum"></span></h2>
+        <div id="cbsList" class="cbs" data-fold-body="cbs"></div>
       </div>
       <div class="card">
-        <h2>Senaste servicer</h2>
-        <ol id="timeline" class="timeline"></ol>
+        <h2 class="fold-head" data-fold="timeline" data-fold-default="open">Senaste servicer</h2>
+        <ol id="timeline" class="timeline" data-fold-body="timeline"></ol>
       </div>
     </div>
   </section>
@@ -86,6 +89,8 @@
       </div>
       <label>Åtgärder</label>
       <div id="typeChips" class="chips"></div>
+      <div id="specHint"></div>
+      <div id="buyPick"></div>
       <div class="grid2">
         <label>Delar / artikelnummer<textarea name="parts" rows="3" placeholder="Olja 5W-30 LL-04 6,5 l, oljefilter 11428575211 …"></textarea></label>
         <label>Anteckningar<textarea name="notes" rows="3"></textarea></label>
@@ -112,6 +117,63 @@
         <button type="submit" class="primary">Spara</button>
       </div>
     </form>
+  </section>
+
+  <!-- ATT KÖPA -->
+  <section id="page-buy" class="page">
+    <div class="page-head">
+      <h1>Planerade jobb</h1>
+      <label class="check"><input type="checkbox" id="jobShowDone"> Visa klara</label>
+      <button class="primary" id="btnNewJob">➕ Nytt jobb</button>
+    </div>
+    <form id="jobForm" class="card form" hidden>
+      <div class="grid3">
+        <label>Vad ska göras?<input name="title" placeholder="T.ex. Oljebyte + mikrofilter, byta bromsar bak"></label>
+        <label>Senast datum (valfritt)<input name="due_date" type="date"></label>
+        <label>Senast vid km (valfritt)<input name="due_km" type="number" min="0" step="1"></label>
+      </div>
+      <label>Åtgärder</label>
+      <div id="jobTypes" class="chips select"></div>
+      <label>Anteckning<textarea name="notes" rows="2" placeholder="T.ex. moment, verktyg som behövs, åtdragningsmoment"></textarea></label>
+      <div class="row gap end">
+        <button type="button" class="ghost" id="jobCancel">Avbryt</button>
+        <button type="submit" class="primary" id="jobSubmit">Spara jobb</button>
+      </div>
+    </form>
+    <div id="planJobs" class="buy-list"></div>
+
+    <div class="page-head" style="margin-top:10px">
+      <h1>Att köpa</h1>
+      <button class="primary" id="btnNewBuy">➕ Lägg till del</button>
+      <select id="buyScope" style="width:auto"><option value="car">Den här bilen</option><option value="all">Alla bilar</option></select>
+      <label class="check"><input type="checkbox" id="buyShowDone"> Visa köpta</label>
+    </div>
+    <form id="buyForm" class="card form" hidden>
+      <div class="grid3">
+        <label>Vad behövs?<input name="name" placeholder="T.ex. oljefilter, torkarblad, glödlampa H7"></label>
+        <label>Artikelnummer<input name="part_no" placeholder="Valfritt"></label>
+        <label>Butik<input name="supplier" list="supplierList" placeholder="Autodoc, Biltema, BMW-handlare …"></label>
+      </div>
+      <datalist id="supplierList"></datalist>
+      <div class="grid3">
+        <label>Antal<input name="qty" type="number" min="0" step="any" placeholder="1"></label>
+        <label>Ungefärligt pris (kr/st)<input name="price" type="number" min="0" step="any"></label>
+        <label>Hör till åtgärd<select name="service_type"></select></label>
+      </div>
+      <label>Hör till jobb<select name="job_uid"></select></label>
+      <label>Prioritet</label>
+      <div id="buyPrio" class="chips select"></div>
+      <div class="grid2">
+        <label>Länk (valfritt)<input name="url" type="url" placeholder="https://…"></label>
+        <label>Anteckning<input name="notes" placeholder="T.ex. vänta tills nästa större beställning"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="all_cars"> Gäller alla bilar (t.ex. handskar, rengöring)</label>
+      <div class="row gap end">
+        <button type="button" class="ghost" id="buyCancel">Avbryt</button>
+        <button type="submit" class="primary" id="buySubmit">➕ Lägg till</button>
+      </div>
+    </form>
+    <div id="buyList" class="buy-list"></div>
   </section>
 
   <!-- BILEN LIVE -->
@@ -239,6 +301,7 @@
         </div>
       </form>
       <div class="card">
+        <div hidden><!-- bild på bilen: borttagen ur gränssnittet, finns kvar i datan -->
         <h2>Bild</h2>
         <div id="carPreview" class="hero-img small"></div>
         <div id="photoCredit" class="credit"></div>
@@ -249,20 +312,23 @@
           <input type="file" id="photoInput" accept="image/*" hidden>
         </div>
         <div id="photoResults" class="photo-grid"></div>
-        <h2 style="margin-top:24px">Fordonsdata från registret</h2>
-        <p class="muted" style="margin-top:0">Med en API-nyckel från <a href="https://biluppgifter.se/produkter/" target="_blank">Biluppgifter.se</a>
+        </div>
+        <details class="fold"><summary>Fordonsdata från registret (API-nyckel)</summary>
+        <p class="muted">Med en API-nyckel från <a href="https://biluppgifter.se/produkter/" target="_blank">Biluppgifter.se</a>
           (betaltjänst, kontakta info@biluppgifter.se) hämtas besiktning, ägarbyten och historik automatiskt via registreringsnumret.
           Utan nyckel finns genvägar till Transportstyrelsen och Biluppgifter på startsidan.</p>
         <form id="regForm" class="form">
           <label>API-nyckel (Biluppgifter)<input name="biluppgifter_api_key" type="password" autocomplete="off"></label>
           <button class="ghost" type="submit">Spara nyckel</button>
         </form>
-        <h2 style="margin-top:24px" class="desktop-only">Programinställningar</h2>
-        <form id="cfgForm" class="form desktop-only">
+        </details>
+        <details class="fold desktop-only"><summary>Programinställningar (EDIABAS)</summary>
+        <form id="cfgForm" class="form">
           <label>EDIABAS-mapp<input name="ediabas_dir"></label>
           <label>32-bitars Python (python.exe)<input name="python32" placeholder="C:\Python312-32\python.exe"></label>
           <button class="ghost" type="submit">Spara inställningar</button>
         </form>
+        </details>
       </div>
     </div>
   </section>

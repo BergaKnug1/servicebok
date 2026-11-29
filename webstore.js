@@ -5,7 +5,9 @@
   'use strict';
   const V = window.VIN_DATA;
   const CFG = window.SERVICEBOK_CONFIG || {};
-  const STORES = ['cars', 'entries', 'attachments', 'snapshots'];
+  const STORES = ['cars', 'entries', 'attachments', 'snapshots', 'purchases', 'jobs'];
+  const PURCHASE_FIELDS = ['name', 'part_no', 'qty', 'supplier', 'price', 'url', 'priority', 'service_type', 'status', 'notes', 'job_uid'];
+  const JOB_SYNC = ['title', 'types', 'due_date', 'due_km', 'notes', 'status', 'done_date', 'done_entry', 'created'];
   const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
   const CAR_FIELDS = ['name', 'vin', 'chassis', 'model', 'body', 'year', 'paint_code', 'paint_name', 'paint_hex', 'profile', 'mileage', 'regnr', 'next_inspection'];
   const ENTRY_FIELDS = ['date', 'km', 'types', 'performed_by', 'parts', 'cost', 'notes', 'car_status', 'source'];
@@ -18,11 +20,11 @@
   let dbp;
   function db() {
     if (!dbp) dbp = new Promise((res, rej) => {
-      const r = indexedDB.open('servicebok', 1);
+      const r = indexedDB.open('servicebok', 3);   // v2: inköpslista, v3: planerade jobb
       r.onupgradeneeded = () => {
         const d = r.result;
-        STORES.forEach(s => d.createObjectStore(s, { keyPath: 'uid' }));
-        d.createObjectStore('files'); d.createObjectStore('meta');
+        STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'uid' }); });
+        ['files', 'meta'].forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); });
       };
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     });
@@ -231,26 +233,26 @@
 
   // ============================================================ SYNK
   async function exportState() {
-    const [cars, entries, attachments, snapshots] = await Promise.all(STORES.map(all));
-    return { format: 'servicebok', version: 1, cars, entries, attachments, snapshots };
+    const [cars, entries, attachments, snapshots, purchases, jobs] = await Promise.all(STORES.map(all));
+    return { format: 'servicebok', version: 1, cars, entries, attachments, snapshots, purchases, jobs };
   }
   function signature(s) {
     if (!s) return '{}';
     const o = {};
-    ['cars', 'entries', 'attachments'].forEach(t => {
+    ['cars', 'entries', 'attachments', 'purchases', 'jobs'].forEach(t => {
       o[t] = Object.fromEntries((s[t] || []).map(r => [r.uid, r.updated || null]).sort((a, b) => a[0] < b[0] ? -1 : 1));
     });
     o.snapshots = (s.snapshots || []).map(r => r.uid).sort();
     return JSON.stringify(o);
   }
   const pick = (r, keys) => Object.fromEntries(keys.map(k => [k, r[k] ?? null]));
-  const SYNC_CAR = [...CAR_FIELDS, 'photo_uid', 'photo_credit', 'created', 'vehicle_info'];
+  const SYNC_CAR = [...CAR_FIELDS, 'photo_uid', 'photo_credit', 'created', 'vehicle_info', 'specs'];
   const SYNC_ENTRY = [...ENTRY_FIELDS, 'created'];
 
   // fetchFile(uid, ext) -> Blob|null. eager=true hämtar alla saknade filer direkt (zip-import).
   async function mergeState(state, fetchFile, eager) {
     if (!state || state.format !== 'servicebok') throw new Error('Okänt filformat – inte en servicebok-fil');
-    const st = { cars: 0, entries: 0, attachments: 0, snapshots: 0, files: 0 };
+    const st = { cars: 0, entries: 0, attachments: 0, snapshots: 0, purchases: 0, jobs: 0, files: 0 };
     const newer = (l, r) => !l || (l.updated || '') < (r.updated || '');
     for (const c of state.cars || []) {
       const l = await get('cars', c.uid); if (!newer(l, c)) continue;
@@ -277,6 +279,20 @@
     for (const s of state.snapshots || []) {
       if (snapIds.has(s.uid) || !carIds.has(s.car_uid)) continue;
       await put('snapshots', { uid: s.uid, car_uid: s.car_uid, taken_at: s.taken_at, data: s.data || {} }); st.snapshots++;
+    }
+    // Inköpslista (car_uid null = gäller alla bilar)
+    for (const p of state.purchases || []) {
+      if (p.car_uid && !carIds.has(p.car_uid)) continue;
+      const l = await get('purchases', p.uid); if (!newer(l, p)) continue;
+      await put('purchases', { uid: p.uid, updated: p.updated, deleted: !!p.deleted, car_uid: p.car_uid || null,
+        ...pick(p, [...PURCHASE_FIELDS, 'status_date', 'created']) });
+      st.purchases++;
+    }
+    for (const j of state.jobs || []) {
+      if (!carIds.has(j.car_uid)) continue;
+      const l = await get('jobs', j.uid); if (!newer(l, j)) continue;
+      await put('jobs', { uid: j.uid, updated: j.updated, deleted: !!j.deleted, car_uid: j.car_uid, ...pick(j, JOB_SYNC), types: j.types || [] });
+      st.jobs++;
     }
     // Filer: bilfoton alltid, bilagor bara vid eager (annars hämtas de när de visas)
     const have = new Set(await op('files', 'readonly', s => s.getAllKeys()));
@@ -490,6 +506,7 @@
     async init() {
       if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
       return { platform: 'web', lists: V.lists, service_types: V.service_types, statuses: V.statuses,
+        purchase_priority: V.purchase_priority, purchase_status: V.purchase_status, job_status: V.job_status,
         config: { google_web_client_id: await clientId(), biluppgifter_api_key: (await meta('biluppgifter_api_key')) || '' },
         last_backup: await meta('last_backup') };
     },
@@ -548,11 +565,18 @@
     },
     async delete_car(id) {
       const now = nowUtc();
+      for (const p of (await all('purchases')).filter(p => p.car_uid === id && !p.deleted)) await put('purchases', { ...p, deleted: true, updated: now });
+      for (const j of (await all('jobs')).filter(j => j.car_uid === id && !j.deleted)) await put('jobs', { ...j, deleted: true, updated: now });
       for (const e of (await all('entries')).filter(e => e.car_uid === id && !e.deleted)) await api.delete_entry(e.uid);
       const c = await get('cars', id); if (c.photo_uid) await removeFile(c.photo_uid);
       await put('cars', { ...c, deleted: true, updated: now }); changed(); return { ok: true };
     },
     decode_vin: decodeVin,
+    async set_specs(id, specs) {
+      const clean = (specs || []).map(s => ({ k: String(s.k || '').trim().slice(0, 60), v: String(s.v || '').trim().slice(0, 300) })).filter(s => s.k && s.v);
+      const rec = { ...(await get('cars', id)), specs: clean, updated: nowUtc() };
+      await put('cars', rec); changed(); return viewCar(rec);
+    },
     async set_car_photo(id, filename, b64) {
       const c = await get('cars', id);
       if (c.photo_uid) await removeFile(c.photo_uid);
@@ -576,6 +600,72 @@
       const uid = newUid(); await put('files', blob, uid);
       await put('cars', { ...c, photo_uid: uid, photo_credit: `Foto: ${photo.artist}, ${photo.license} – Wikimedia Commons`, updated: nowUtc() });
       changed(); return viewCar(await get('cars', id));
+    },
+    // inköpslista
+    async list_purchases(carId = null, includeDone = false) {
+      const ps = { att_kopa: 0, bestallt: 1, kopt: 2 }, pr = { akut: 0, nasta_service: 1, kan_vanta: 2 };
+      const items = (await all('purchases')).filter(p => !p.deleted && (carId == null || !p.car_uid || p.car_uid === carId)
+        && (includeDone || p.status !== 'kopt'))
+        .sort((a, b) => (ps[a.status] - ps[b.status]) || (pr[a.priority] - pr[b.priority])
+          || (a.supplier || '').toLowerCase().localeCompare((b.supplier || '').toLowerCase()) || a.name.localeCompare(b.name))
+        .map(p => ({ ...p, id: p.uid, car_id: p.car_uid }));
+      const count = {};
+      (await all('purchases')).filter(p => !p.deleted && p.supplier).forEach(p => {
+        const k = p.supplier.toLowerCase(); count[k] = count[k] || [p.supplier, 0]; count[k][1]++; });
+      return { items, suppliers: Object.values(count).sort((a, b) => b[1] - a[1]).map(x => x[0]) };
+    },
+    async save_purchase(p) {
+      const vals = pick(p, PURCHASE_FIELDS);
+      if (!(vals.name || '').trim()) return { ok: false, error: 'Skriv vad som ska köpas' };
+      vals.name = vals.name.trim();
+      for (const k of ['qty', 'price']) vals[k] = vals[k] === '' || vals[k] == null ? null : parseFloat(String(vals[k]).replace(',', '.'));
+      if (!V.purchase_priority[vals.priority]) vals.priority = 'nasta_service';
+      if (!V.purchase_status[vals.status]) vals.status = 'att_kopa';
+      vals.supplier = (vals.supplier || '').trim() || null;
+      const today = new Date().toISOString().slice(0, 10);
+      const old = p.id ? await get('purchases', p.id) : null;
+      const rec = old ? { ...old, ...vals, car_uid: p.car_id || null, updated: nowUtc(), status_date: old.status !== vals.status ? today : old.status_date }
+        : { uid: newUid(), deleted: false, car_uid: p.car_id || null, created: nowLocal(), status_date: today, ...vals, updated: nowUtc() };
+      await put('purchases', rec); changed();
+      return { ...rec, id: rec.uid, car_id: rec.car_uid };
+    },
+    async set_purchase_status(id, status) {
+      if (!V.purchase_status[status]) return { ok: false, error: 'Okänd status' };
+      const rec = { ...(await get('purchases', id)), status, status_date: new Date().toISOString().slice(0, 10), updated: nowUtc() };
+      await put('purchases', rec); changed(); return { ...rec, id: rec.uid, car_id: rec.car_uid };
+    },
+    async delete_purchase(id) {
+      await put('purchases', { ...(await get('purchases', id)), deleted: true, updated: nowUtc() }); changed(); return { ok: true };
+    },
+    // planerade jobb
+    async list_jobs(carId = null, includeDone = false) {
+      const parts = (await all('purchases')).filter(p => !p.deleted && p.job_uid);
+      return (await all('jobs')).filter(j => !j.deleted && (carId == null || j.car_uid === carId) && (includeDone || j.status !== 'klar'))
+        .sort((a, b) => (a.status === 'klar') - (b.status === 'klar') || (a.due_date || '9999').localeCompare(b.due_date || '9999')
+          || (a.due_km || 1e9) - (b.due_km || 1e9))
+        .map(j => ({ ...j, id: j.uid, car_id: j.car_uid,
+          parts: parts.filter(p => p.job_uid === j.uid).sort((a, b) => a.name.localeCompare(b.name)).map(p => ({ ...p, id: p.uid, car_id: p.car_uid })) }));
+    },
+    async save_job(j) {
+      const title = (j.title || '').trim() || (j.types || []).join(', ');
+      if (!title) return { ok: false, error: 'Skriv vad som ska göras' };
+      const vals = { title, types: j.types || [], due_date: j.due_date || null,
+        due_km: j.due_km === '' || j.due_km == null ? null : parseInt(String(j.due_km).replace(/\s/g, ''), 10),
+        notes: (j.notes || '').trim() || null, status: V.job_status[j.status] ? j.status : 'planerad' };
+      const old = j.id ? await get('jobs', j.id) : null;
+      const rec = old ? { ...old, ...vals, updated: nowUtc() }
+        : { uid: newUid(), deleted: false, car_uid: j.car_id, created: nowLocal(), done_date: null, done_entry: null, ...vals, updated: nowUtc() };
+      await put('jobs', rec); changed();
+      return (await api.list_jobs(rec.car_uid, true)).find(x => x.uid === rec.uid);
+    },
+    async complete_job(id, entryUid = null) {
+      const rec = { ...(await get('jobs', id)), status: 'klar', done_date: new Date().toISOString().slice(0, 10), done_entry: entryUid, updated: nowUtc() };
+      await put('jobs', rec); changed(); return { ...rec, id: rec.uid };
+    },
+    async delete_job(id) {
+      const now = nowUtc();
+      for (const p of (await all('purchases')).filter(p => p.job_uid === id)) await put('purchases', { ...p, job_uid: null, updated: now });
+      await put('jobs', { ...(await get('jobs', id)), deleted: true, updated: now }); changed(); return { ok: true };
     },
     // poster
     async list_entries(carId) {

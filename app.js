@@ -8,7 +8,7 @@ const fmtKm = km => (km || km === 0) ? Number(km).toLocaleString('sv-SE') + ' km
 const S = { cars: [], car: null, entries: [], lists: {}, types: [], statuses: {}, config: {},
   editing: null, pending: [], connected: false, lastRead: null, exploreSgbd: null, lastResult: '', web: false, drive: {} };
 const MUTATING = new Set(['save_car', 'delete_car', 'set_car_photo', 'choose_car_photo', 'save_entry', 'delete_entry',
-  'add_attachment', 'delete_attachment', 'car_read', 'set_car_vin', 'car_write', 'import_from_car', 'import_backup', 'fetch_vehicle_data', 'import_inspections', 'set_vehicle_info']);
+  'add_attachment', 'delete_attachment', 'save_purchase', 'set_purchase_status', 'delete_purchase', 'set_specs', 'save_job', 'complete_job', 'delete_job', 'car_read', 'set_car_vin', 'car_write', 'import_from_car', 'import_backup', 'fetch_vehicle_data', 'import_inspections', 'set_vehicle_info']);
 
 let api;
 async function call(name, ...args) {
@@ -28,16 +28,37 @@ function toast(text, ms = 2500) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+// ---- Bakåt-knappen: appen har egen historik så att bakåt stannar i appen.
+// Varje sidbyte, dialog och bildvisare lägger en post; bakåt stänger dialogen eller går till förra sidan.
+let modalDone = null, skipPop = 0;
+function pushOverlay(kind) { history.pushState({ overlay: kind, page: history.state?.page || 'home' }, '', location.pathname + location.search); }
+function popOverlay() { if (history.state?.overlay) { skipPop++; history.back(); } }
 function modal(title, html, okText = 'OK', cancel = true) {
   return new Promise(res => {
+    if (modalDone) modalDone(false, true);      // en äldre dialog som inte stängts
     $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html;
     $('#modalOk').textContent = okText; $('#modalCancel').hidden = !cancel;
     $('#modalCancel').textContent = typeof cancel === 'string' ? cancel : 'Avbryt';
     $('#modal').hidden = false;
-    const done = v => { $('#modal').hidden = true; res(v); };
-    $('#modalOk').onclick = () => done(true); $('#modalCancel').onclick = () => done(false);
+    pushOverlay('modal');
+    modalDone = (v, fromBack) => { modalDone = null; $('#modal').hidden = true; if (!fromBack) popOverlay(); res(v); };
+    $('#modalOk').onclick = () => modalDone && modalDone(true); $('#modalCancel').onclick = () => modalDone && modalDone(false);
   });
 }
+function openViewer(src) { $('#viewerImg').src = src; $('#viewer').hidden = false; pushOverlay('viewer'); }
+function closeViewer(fromBack) { if ($('#viewer').hidden) return; $('#viewer').hidden = true; if (!fromBack) popOverlay(); }
+window.addEventListener('popstate', e => {
+  if (skipPop) { skipPop--; return; }
+  if (modalDone) { modalDone(false, true); return; }
+  if (!$('#viewer').hidden) { closeViewer(true); return; }
+  showPage(e.state?.page || 'home');
+});
+// Sidan visas från telefonens minne (bakåt/återuppväckt): stäng kvarblivna dialoger
+window.addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  if (modalDone) modalDone(false, true);
+  $('#viewer').hidden = true; $('#modal').hidden = true;
+});
 
 function readFileB64(file) {
   return new Promise((res, rej) => {
@@ -46,8 +67,46 @@ function readFileB64(file) {
   });
 }
 
+// ------------------------------------------------------------- hopfällbara rubriker
+// <x class="fold-head" data-fold="nyckel" data-fold-default="closed|open"> styr [data-fold-body="nyckel"]. Läget sparas.
+function foldOpen(key, def) { const v = localStorage['fold_' + key]; return v ? v === 'open' : def !== 'closed'; }
+function applyFolds(root = document) {
+  root.querySelectorAll('.fold-head[data-fold]').forEach(h => {
+    const open = foldOpen(h.dataset.fold, h.dataset.foldDefault);
+    h.classList.toggle('closed', !open);
+    document.querySelectorAll(`[data-fold-body="${h.dataset.fold}"]`).forEach(b => { b.hidden = !open; });
+  });
+}
+document.addEventListener('click', e => {
+  const h = e.target.closest('.fold-head[data-fold]');
+  if (!h || e.target.closest('button, a, input, select, [data-copy]')) return;
+  const open = h.classList.contains('closed');
+  localStorage['fold_' + h.dataset.fold] = open ? 'open' : 'closed';
+  applyFolds(h.closest('.card') || document);
+});
+
+// ------------------------------------------------------------- kopiera
+const copyBtn = t => t ? `<button type="button" class="copy" data-copy="${esc(t)}" title="Kopiera">📋</button>` : '';
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch {   // reserv (t.ex. äldre webbläsare/fönster utan urklippsbehörighet)
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  toast('Kopierat: ' + t);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); copyText(b.dataset.copy);
+}, true);
+
 // ------------------------------------------------------------- navigering
 function go(page) {
+  const cur = history.state?.page;
+  if (cur !== page) history.pushState({ page }, '', location.pathname + location.search);
+  showPage(page);
+}
+function showPage(page) {
   if (page === 'entry' && !S.editing) newEntry();
   $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
   $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
@@ -55,11 +114,25 @@ function go(page) {
   if (page === 'log') renderLog();
   if (page === 'car') renderCarForm();
   if (page === 'backup') renderDrive();
+  if (page === 'buy') renderBuy();
   if (page !== 'entry') S.editing = null;
 }
+// Menyn reagerar redan när fingret nuddar (pointerdown). Annars kan första trycket i mobilen gå förlorat:
+// det stänger tangentbordet, bottenmenyn hoppar ner och "klicket" hamnar bredvid.
+function navTo(page) {
+  if (page === 'entry') S.editing = null;          // "Ny service" i menyn ger alltid ett tomt formulär
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  go(page);
+}
+let navHandledAt = 0;
+document.addEventListener('pointerdown', e => {
+  const n = e.target.closest('#nav a'); if (!n || e.button > 0) return;
+  e.preventDefault(); navHandledAt = Date.now(); navTo(n.dataset.page);
+});
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); go(g.dataset.goto); }
-  const n = e.target.closest('#nav a'); if (n) go(n.dataset.page);
+  const n = e.target.closest('#nav a');
+  if (n && Date.now() - navHandledAt > 600) navTo(n.dataset.page);   // reserv (t.ex. tangentbord/skärmläsare)
 });
 
 // --------------------------------------------------------------------- bil
@@ -95,7 +168,14 @@ async function renderHome() {
     ['Drivmedel', c.vehicle_info?.fuel], ['Effekt', c.vehicle_info?.power_hp ? `${c.vehicle_info.power_hp} hk${c.vehicle_info.power_kw ? ' (' + c.vehicle_info.power_kw + ' kW)' : ''}` : null],
     ['Växellåda', c.vehicle_info?.gearbox], ['Drivning', c.vehicle_info?.drive],
     ['Mätarställning', fmtKm(c.mileage)], ['Antal servicer', S.entries.length]];
-  $('#heroFacts').innerHTML = facts.filter(f => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const factHtml = list => list.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}${['VIN', 'Reg.nr'].includes(k) ? copyBtn(String(v)) : ''}</dd>`).join('');
+  const shown = facts.filter(f => f[1]), main = shown.filter(f => ['Reg.nr', 'Mätarställning', 'Antal servicer'].includes(f[0])),
+    more = shown.filter(f => !main.includes(f));
+  $('#heroFacts').innerHTML = `<dl class="facts">${factHtml(main)}</dl>` + (more.length
+    ? `<div class="fold-head fold-link" data-fold="herofacts" data-fold-default="closed">Fler uppgifter (${more.length})</div>
+       <dl class="facts" data-fold-body="herofacts" style="margin-top:6px">${factHtml(more)}</dl>` : '');
+  applyFolds($('#page-home'));
+  renderSpecCard();
 
   const snap = S.lastRead || (await call('latest_snapshot', c.id));
   const cbs = snap && snap.cbs || [];
@@ -106,13 +186,17 @@ async function renderHome() {
   }).join('') + `<small class="muted">Läst ${esc(snap.read_at || snap.taken_at || '')}</small>`
     : (S.web ? `<div class="empty">Ingen CBS-data än. Den läses från bilen i datorprogrammet och synkas hit.</div>`
       : `<div class="empty">Ingen CBS-data än. Anslut bilen under <a href="#" data-goto="live">Bilen live</a>.</div>`);
+  const low = cbs.filter(x => (x.percent ?? 100) < 40).length;
+  $('#cbsSum').textContent = cbs.length ? (low ? `· ${low} behöver åtgärdas snart` : '· inget akut') : '';
   backupReminder();
   renderReg();
+  renderBuyCard();
 
   $('#timeline').innerHTML = S.entries.slice(0, 6).map(e =>
     `<li data-id="${e.id}"><b>${esc(e.date)} · ${fmtKm(e.km)}</b><span class="muted">${esc(e.types.join(', ') || e.notes || '')}</span></li>`).join('')
     || '<div class="empty">Inga servicer än.</div>';
   $$('#timeline li').forEach(li => li.onclick = () => editEntry(idOf(li.dataset.id)));
+  applyFolds($('#page-home'));
 }
 
 // ----------------------------------------------------------- servicebok
@@ -125,6 +209,7 @@ function renderLog() {
       <div><div class="date">${esc(e.date)}</div><div class="km">${fmtKm(e.km)}</div></div>
       <div>
         <div class="chips">${e.types.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+        ${e.parts ? `<div style="margin-top:6px;font-size:13px"><span class="muted">Delar:</span> ${esc(e.parts)}${copyBtn(e.parts)}</div>` : ''}
         ${e.notes ? `<div class="muted" style="margin-top:6px">${esc(e.notes)}</div>` : ''}
         <div class="mini-thumbs" data-thumbs="${e.id}">${e.attachments.length ? '' : ''}</div>
       </div>
@@ -153,18 +238,22 @@ function fillEntryForm(e) {
   f.car_status.innerHTML = Object.entries(S.statuses).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   f.car_status.value = e.car_status || 'ej_skriven';
   $('#typeChips').innerHTML = S.types.map(t => `<span class="chip ${e.types?.includes(t) ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('');
-  $$('#typeChips .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
+  $$('#typeChips .chip').forEach(c => c.onclick = () => { c.classList.toggle('on'); renderBuyPick(true); renderSpecHint(); });
+  renderSpecHint();
+  renderBuyPick(false);
   $('#entryTitle').textContent = e.id ? `Service ${e.date}` : 'Ny service';
   $('#entryDelete').hidden = !e.id;
   renderAttachments();
 }
 function newEntry() {
+  S.fromJob = null;
   S.editing = { types: [], performed_by: 'Egen service', km: S.car?.mileage || '' };
   S.pending = []; fillEntryForm(S.editing);
 }
 async function editEntry(id) {
   S.editing = await call('get_entry', id); S.pending = [];
   fillEntryForm(S.editing);
+  if (history.state?.page !== 'entry') history.pushState({ page: 'entry' }, '', location.pathname + location.search);
   $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-entry'));
   $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === 'entry'));
 }
@@ -179,7 +268,7 @@ async function renderAttachments() {
     box.appendChild(el);
     if (a.is_image) api.thumb(a.id).then(u => { if (u) el.querySelector('.pic').innerHTML = `<img src="${u}">`; });
     el.querySelector('.pic').onclick = async () => {
-      if (a.is_image) { const u = await call('attachment_url', a.id); $('#viewerImg').src = u; $('#viewer').hidden = false; }
+      if (a.is_image) openViewer(await call('attachment_url', a.id));
       else call('open_attachment', a.id);
     };
     el.querySelector('.x').onclick = async () => {
@@ -216,7 +305,7 @@ $('#cameraInput').onchange = e => { addFiles([...e.target.files].map((f, i) => f
   : new File([f], `kvitto_${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}${i ? '_' + i : ''}.jpg`, { type: f.type })));
   e.target.value = ''; };
 $('#fileInput').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-$('#viewer').onclick = () => { $('#viewer').hidden = true; };
+$('#viewer').onclick = () => closeViewer();
 
 $('#entryForm').onsubmit = async e => {
   e.preventDefault();
@@ -229,17 +318,314 @@ $('#entryForm').onsubmit = async e => {
   if (S.car.mileage && entry.km && Number(entry.km) < S.car.max_logged_km && !entry.id) {
     if (!await modal('Lägre mätarställning', `<p>${fmtKm(entry.km)} är lägre än den senaste loggade (${fmtKm(S.car.max_logged_km)}). Spara ändå?</p>`, 'Spara')) return;
   }
+  // Saker från inköpslistan som användes: lägg till under Delar och markera som köpta
+  const picked = (S.buyPickItems || []).filter(p => document.querySelector(`#buyPick input[data-id="${p.id}"]`)?.checked);
+  if (picked.length) {
+    const add = picked.map(p => p.name + (p.part_no ? ` (${p.part_no})` : '') + (p.qty && p.qty !== 1 ? ` ×${p.qty}` : ''))
+      .filter(t => !(entry.parts || '').includes(t));
+    if (add.length) entry.parts = [entry.parts, add.join(', ')].filter(Boolean).join(entry.parts ? ', ' : '');
+  }
   const saved = await call('save_entry', entry);
+  for (const p of picked) await call('set_purchase_status', p.id, 'kopt');
+  const doneJob = S.fromJob; S.fromJob = null;
+  if (doneJob) await call('complete_job', doneJob.id, saved.uid);
   for (const p of S.pending) await call('add_attachment', saved.id, p.name, p.b64);
   S.pending = []; S.editing = null;
   await loadCars(S.car.id);
-  toast('✓ Sparad'); go('log');
+  toast((doneJob ? `✓ Jobbet "${doneJob.title}" klart` : '✓ Sparad') + (picked.length ? ` – ${picked.length} del(ar) bockade som köpta` : '')); go('log');
 };
 $('#entryDelete').onclick = async () => {
   const e = S.editing;
   if (!await modal('Ta bort service?', `<p>Posten ${esc(e.date)} och dess ${e.attachments.length} bilagor tas bort permanent från loggboken. Ta en backup först om du är osäker.</p>`, 'Ta bort')) return;
   await call('delete_entry', e.id); S.editing = null; await loadCars(S.car.id); go('log');
 };
+
+// ---------------------------------------------------------- specifikationer
+// [rubrik, exempel, åtgärder den hör till (visas som tips i Ny service)]
+const SPEC_FIELDS = [
+  ['Motorolja', '5W-30, BMW Longlife-04', ['Motorolja']],
+  ['Oljemängd inkl. filter', '5,2 l', ['Motorolja']],
+  ['Oljefilter', 'Artikelnummer, t.ex. 11428575211', ['Motorolja']],
+  ['Oljeplugg', 'Packning/åtdragning, t.ex. 25 Nm', ['Motorolja']],
+  ['Luftfilter', 'Artikelnummer', ['Luftfilter']],
+  ['Mikrofilter (kupéfilter)', 'Artikelnummer', ['Mikrofilter']],
+  ['Bränslefilter', 'Artikelnummer', ['Bränslefilter']],
+  ['Tändstift', 'Artikelnummer, åtdragning', ['Tändstift']],
+  ['Bromsvätska', 'DOT 4 LV, ca 1 l', ['Bromsvätska']],
+  ['Bromsklossar fram', 'Artikelnummer', ['Bromsar fram']],
+  ['Bromsskivor fram', 'Artikelnummer, mått, minsta tjocklek', ['Bromsar fram']],
+  ['Bromsklossar bak', 'Artikelnummer', ['Bromsar bak']],
+  ['Bromsskivor bak', 'Artikelnummer, mått', ['Bromsar bak']],
+  ['Kylvätska', 'Typ och mängd, t.ex. BMW G48', ['Kylvätska']],
+  ['Växellådsolja', 'Typ och mängd', ['Växellådsolja']],
+  ['Slutväxel/bakaxel', 'Oljetyp och mängd', []],
+  ['Däck sommar', 'T.ex. 245/45 R18', ['Däck']],
+  ['Däck vinter', 'T.ex. 225/55 R17', ['Däck']],
+  ['Däcktryck', 'Fram/bak, kalla däck', ['Däck']],
+  ['Hjulbultar', 'Åtdragning, t.ex. 140 Nm', ['Däck']],
+  ['Batteri', 'Typ och storlek, t.ex. AGM 90 Ah', ['Batteri']],
+  ['Torkarblad', 'Längd fram/bak', []],
+  ['Glödlampor', 'Halvljus, helljus, dimljus …', []],
+];
+let specEditing = false;
+function renderSpecCard() {
+  const c = S.car, box = $('#specCard'); if (!c || !box) return;
+  const specs = c.specs || [];
+  if (specEditing) {
+    const val = k => specs.find(s => s.k === k)?.v || '';
+    const custom = specs.filter(s => !SPEC_FIELDS.some(f => f[0] === s.k));
+    box.innerHTML = `<div class="buy-group-head"><h2>🔧 Specifikationer</h2></div>
+      <p class="muted" style="margin-top:0">Fyll i det du vill ha till hands – tomma rader visas inte.</p>
+      <div class="spec-edit">${SPEC_FIELDS.map(([k, ph]) => `<label>${esc(k)}<input data-sk="${esc(k)}" value="${esc(val(k))}" placeholder="${esc(ph)}"></label>`).join('')}</div>
+      <h2 style="margin-top:16px">Egna rader</h2>
+      <div class="spec-edit" id="specCustom">${custom.map(s => `<div class="custom"><input class="ck" value="${esc(s.k)}" placeholder="Rubrik"><input class="cv" value="${esc(s.v)}" placeholder="Värde"></div>`).join('')}</div>
+      <div class="row gap wrap" style="margin-top:12px"><button class="ghost small" id="specAddRow">➕ Egen rad</button><span class="spacer"></span>
+        <button class="ghost" id="specCancel">Avbryt</button><button class="primary" id="specSave">Spara</button></div>`;
+    $('#specAddRow').onclick = () => { $('#specCustom').insertAdjacentHTML('beforeend', '<div class="custom"><input class="ck" placeholder="Rubrik, t.ex. Kamrem"><input class="cv" placeholder="Värde"></div>'); $('#specCustom .custom:last-child .ck').focus(); };
+    $('#specCancel').onclick = () => { specEditing = false; renderSpecCard(); };
+    $('#specSave').onclick = async () => {
+      const out = $$('#specCard [data-sk]').map(i => ({ k: i.dataset.sk, v: i.value }))
+        .concat($$('#specCustom .custom').map(r => ({ k: r.querySelector('.ck').value, v: r.querySelector('.cv').value })));
+      await call('set_specs', c.id, out); specEditing = false;
+      await loadCars(c.id); renderSpecCard(); toast('✓ Specifikationer sparade');
+    };
+    return;
+  }
+  box.innerHTML = `<h2 class="fold-head" data-fold="specs" data-fold-default="closed">🔧 Specifikationer${specs.length ? ` <span class="muted fold-sum">(${specs.length})</span>` : ''}
+      <button class="ghost small" id="specEdit">✎ ${specs.length ? 'Redigera' : 'Fyll i'}</button></h2>
+    <div data-fold-body="specs">${specs.length ? `<div class="spec-list">${specs.map(s => `<div><span class="k">${esc(s.k)}</span><b>${esc(s.v)}${copyBtn(s.v)}</b></div>`).join('')}</div>`
+      : '<div class="muted">Oljemängd, oljetyp, filter-artikelnummer, däcktryck, åtdragningsmoment … allt du vill ha till hands vid service.</div>'}</div>`;
+  applyFolds(box);
+  $('#specEdit').onclick = () => { specEditing = true; renderSpecCard(); };
+}
+// Ny service: visa specifikationer som hör till valda åtgärder (t.ex. oljemängd vid Motorolja)
+function renderSpecHint() {
+  const box = $('#specHint'); if (!box) return;
+  const types = $$('#typeChips .chip.on').map(c => c.dataset.t);
+  const rows = (S.car?.specs || []).filter(s => SPEC_FIELDS.find(f => f[0] === s.k)?.[2].some(t => types.includes(t)));
+  box.innerHTML = rows.length ? `<div class="pick-list"><b>🔧 Specifikationer</b> ${rows.map(s => `<span style="margin-right:12px;white-space:nowrap"><span class="muted">${esc(s.k)}:</span> ${esc(s.v)}${copyBtn(s.v)}</span>`).join('')}</div>` : '';
+}
+
+// ---------------------------------------------------------- inköpslista
+const PRIO_BADGE = { akut: 'akut', nasta_service: 'warn', kan_vanta: 'off' };
+const kr = n => n != null && n !== '' ? Number(n).toLocaleString('sv-SE', { maximumFractionDigits: 2 }) + ' kr' : '';
+let buyEditing = null;
+async function fetchBuy(carScope = true, includeDone = false) {
+  return call('list_purchases', carScope ? S.car?.id ?? null : null, includeDone);
+}
+function buyForm(p = {}) {
+  const f = $('#buyForm');
+  f.name.value = p.name || ''; f.part_no.value = p.part_no || ''; f.supplier.value = p.supplier || '';
+  f.qty.value = p.qty ?? ''; f.price.value = p.price ?? ''; f.url.value = p.url || ''; f.notes.value = p.notes || '';
+  f.service_type.innerHTML = '<option value="">– ingen –</option>' + S.types.map(t => `<option ${p.service_type === t ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  f.all_cars.checked = !!p.id && !p.car_id;
+  f.job_uid.innerHTML = '<option value="">– inget –</option>' + (S.openJobs || []).map(j => `<option value="${esc(j.uid)}" ${p.job_uid === j.uid ? 'selected' : ''}>${esc(j.title)}</option>`).join('');
+  const prio = p.priority || 'nasta_service';
+  $('#buyPrio').innerHTML = Object.entries(S.prio).map(([k, v]) => `<span class="chip ${k === prio ? 'on' : ''}" data-k="${k}">${esc(v)}</span>`).join('');
+  $$('#buyPrio .chip').forEach(c => c.onclick = () => { $$('#buyPrio .chip').forEach(x => x.classList.remove('on')); c.classList.add('on'); });
+  buyEditing = p.id ? p : null;
+  $('#buySubmit').textContent = p.id ? 'Spara ändring' : '➕ Lägg till';
+}
+async function renderBuy() {
+  await renderPlanJobs();
+  if (!$('#buyForm').dataset.ready) { buyForm(); $('#buyForm').dataset.ready = 1; }
+  else { const sel = $('#buyForm').job_uid, v = sel.value;   // uppdatera jobblistan i formuläret
+    sel.innerHTML = '<option value="">– inget –</option>' + (S.openJobs || []).map(j => `<option value="${esc(j.uid)}">${esc(j.title)}</option>`).join(''); sel.value = v; }
+  const scopeCar = $('#buyScope').value === 'car', showDone = $('#buyShowDone').checked;
+  const r = await fetchBuy(scopeCar, showDone);
+  $('#supplierList').innerHTML = (r.suppliers || []).concat(['Autodoc', 'Biltema', 'Skruvat', 'Mekonomen', 'BMW-handlare', 'Bildelsbasen'])
+    .filter((s, i, a) => a.findIndex(x => x.toLowerCase() === s.toLowerCase()) === i).map(s => `<option value="${esc(s)}">`).join('');
+  const groups = {};
+  r.items.forEach(p => { const k = (p.supplier || '').toLowerCase() || '~'; (groups[k] = groups[k] || { name: p.supplier || 'Ingen butik vald', items: [] }).items.push(p); });
+  const carName = id => S.cars.find(c => c.id === id)?.name;
+  const keys = Object.keys(groups).sort((a, b) => a === '~' ? 1 : b === '~' ? -1 : groups[b].items.length - groups[a].items.length);
+  $('#buyList').innerHTML = keys.map(k => {
+    const g = groups[k], open = g.items.filter(p => p.status === 'att_kopa');
+    const sum = g.items.filter(p => p.status !== 'kopt').reduce((s, p) => s + (p.price || 0) * (p.qty || 1), 0);
+    return `<div class="card"><div class="buy-group-head"><h2>${esc(g.name)}</h2>
+      <span class="muted">${g.items.filter(p => p.status !== 'kopt').length} st${sum ? ' · ca ' + kr(Math.round(sum)) : ''}</span>
+      ${open.length && k !== '~' ? `<button class="ghost small" data-order="${esc(k)}">📦 Beställer härifrån nu</button>` : ''}</div>
+      ${g.items.map(p => `<div class="buy-item ${p.status === 'kopt' ? 'done' : ''}">
+        <label class="bought" title="Markera som köpt"><input type="checkbox" data-done="${p.id}" ${p.status === 'kopt' ? 'checked' : ''}><span>Köpt</span></label>
+        <div><div class="title"><b>${esc(p.name)}</b>${p.qty && p.qty !== 1 ? ` ×${p.qty}` : ''}${p.part_no ? ` <span class="muted">· ${esc(p.part_no)}</span>${copyBtn(p.part_no)}` : ''}</div>
+          <div class="meta"><span class="badge ${PRIO_BADGE[p.priority] || 'off'}">${esc(S.prio[p.priority] || '')}</span>
+            ${p.status === 'bestallt' ? `<span class="badge info">Beställd ${esc(p.status_date || '')}</span>` : ''}
+            ${p.status === 'kopt' ? `<span class="badge ok">Köpt ${esc(p.status_date || '')}</span>` : ''}
+            ${p.service_type ? `<span class="chip">${esc(p.service_type)}</span>` : ''}
+            ${p.job_uid && jobTitle(p.job_uid) ? `<span class="badge info">🔧 ${esc(jobTitle(p.job_uid))}</span>` : ''}
+            ${!scopeCar || !p.car_id ? `<span class="muted">${p.car_id ? esc(carName(p.car_id) || '') : 'Alla bilar'}</span>` : ''}
+            ${p.price != null ? `<span>${kr(p.price)}${p.qty && p.qty !== 1 ? '/st' : ''}</span>` : ''}
+            ${p.notes ? `<span class="muted">${esc(p.notes)}</span>` : ''}</div></div>
+        <div class="acts">${p.url ? `<a class="ghost" href="${esc(p.url)}" target="_blank" rel="noopener" style="border:1px solid var(--line);border-radius:8px;text-decoration:none">↗</a>` : ''}
+          ${p.status === 'att_kopa' ? `<button class="ghost" data-ordered="${p.id}" title="Markera som beställd">📦</button>` : ''}
+          <button class="ghost" data-edit="${p.id}" title="Ändra">✎</button><button class="ghost danger" data-del="${p.id}" title="Ta bort">✕</button></div>
+      </div>`).join('')}</div>`;
+  }).join('') || `<div class="card empty">Inget på listan${scopeCar ? ' för den här bilen' : ''}. Lägg till saker du behöver men kan vänta med att beställa.</div>`;
+  $$('[data-done]').forEach(b => b.onchange = async () => { await call('set_purchase_status', idOf(b.dataset.done), b.checked ? 'kopt' : 'att_kopa'); renderBuy(); });
+  $$('[data-ordered]').forEach(b => b.onclick = async () => { await call('set_purchase_status', idOf(b.dataset.ordered), 'bestallt'); renderBuy(); });
+  $$('[data-edit]').forEach(b => b.onclick = () => { buyForm(r.items.find(p => p.id === idOf(b.dataset.edit))); openBuyForm(); });
+  $$('[data-del]').forEach(b => b.onclick = async () => {
+    const p = r.items.find(x => x.id === idOf(b.dataset.del));
+    if (!await modal('Ta bort från listan?', `<p>${esc(p.name)}</p>`, 'Ta bort')) return;
+    await call('delete_purchase', p.id); renderBuy();
+  });
+  $$('[data-order]').forEach(b => b.onclick = async () => {
+    const g = groups[b.dataset.order], open = g.items.filter(p => p.status === 'att_kopa');
+    if (!await modal(`Beställer från ${g.name}`, `<p>Glöm inte de här sakerna:</p><ul>${open.map(p => `<li><b>${esc(p.name)}</b>${p.part_no ? ' – ' + esc(p.part_no) : ''}${p.qty && p.qty !== 1 ? ' ×' + p.qty : ''}</li>`).join('')}</ul>
+      <p class="muted">Markera dem som beställda?</p>`, 'Markera som beställda')) return;
+    for (const p of open) await call('set_purchase_status', p.id, 'bestallt');
+    renderBuy();
+  });
+}
+$('#buyScope').onchange = renderBuy;
+$('#buyShowDone').onchange = renderBuy;
+$('#buyCancel').onclick = () => { buyForm(); $('#buyForm').hidden = true; };
+$('#btnNewBuy').onclick = () => { buyForm(S.lastSupplier ? { supplier: S.lastSupplier } : {}); openBuyForm(); };
+function openBuyForm() { const f = $('#buyForm'); f.hidden = false; f.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => f.name.focus(), 250); }
+$('#buyForm').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  const p = { ...(buyEditing || {}), name: f.name.value, part_no: f.part_no.value.trim(), supplier: f.supplier.value, qty: f.qty.value,
+    price: f.price.value, url: f.url.value.trim(), notes: f.notes.value.trim(), service_type: f.service_type.value || null,
+    job_uid: f.job_uid.value || null,
+    priority: $('#buyPrio .chip.on')?.dataset.k || 'nasta_service', status: buyEditing?.status || 'att_kopa',
+    car_id: f.all_cars.checked ? null : (buyEditing ? (buyEditing.car_id ?? S.car.id) : S.car.id) };
+  await call('save_purchase', p);
+  toast(buyEditing ? '✓ Ändrad' : `✓ ${p.name} tillagd${p.job_uid ? ' till jobbet' : ''}`);
+  if (!buyEditing && p.supplier) S.lastSupplier = p.supplier;   // föreslås nästa gång
+  buyForm(); f.hidden = true; renderBuy();
+};
+async function renderBuyCard() {
+  const box = $('#buyCard'); if (!S.car) return;
+  const r = await api.list_purchases(S.car.id, false);
+  const items = r?.items || [];
+  const jobHtml = await renderJobCard();
+  box.hidden = !items.length && !jobHtml;
+  if (!items.length && !jobHtml) return;
+  const akut = items.filter(p => p.priority === 'akut' && p.status === 'att_kopa'), next = items.filter(p => p.priority === 'nasta_service' && p.status === 'att_kopa');
+  const ordered = items.filter(p => p.status === 'bestallt');
+  const suppliers = [...new Set(items.filter(p => p.status === 'att_kopa' && p.supplier).map(p => p.supplier))];
+  box.innerHTML = `<div class="buy-group-head"><h2>🛠 Planering${items.length ? ` · ${items.length} att köpa` : ''}</h2><button class="ghost small" data-goto="buy">Visa</button></div>${jobHtml || ''}
+    <div class="meta" style="display:flex;gap:8px;flex-wrap:wrap">
+      ${akut.length ? `<span class="badge akut">${akut.length} akut: ${esc(akut.slice(0, 3).map(p => p.name).join(', '))}</span>` : ''}
+      ${next.length ? `<span class="badge warn">${next.length} till nästa service</span>` : ''}
+      ${ordered.length ? `<span class="badge info">${ordered.length} beställda</span>` : ''}
+      ${suppliers.length ? `<span class="muted">Butiker: ${esc(suppliers.join(', '))}</span>` : ''}</div>`;
+}
+// ---------------------------------------------------------- planerade jobb
+let jobEditing = null;
+const jobTitle = uid => (S.allJobs || []).find(j => j.uid === uid)?.title;
+function jobDue(j) {
+  const out = [];
+  if (j.due_date) {
+    const d = Math.round((new Date(j.due_date + 'T12:00:00') - new Date()) / 864e5);
+    out.push({ cls: d < 0 ? 'akut' : d <= 30 ? 'warn' : 'off', text: `${j.due_date} (${d < 0 ? -d + ' dagar sen' : d === 0 ? 'idag' : 'om ' + d + ' dagar'})` });
+  }
+  if (j.due_km) {
+    const left = S.car?.mileage ? j.due_km - S.car.mileage : null;
+    out.push({ cls: left != null && left < 0 ? 'akut' : left != null && left <= 1500 ? 'warn' : 'off',
+      text: `${fmtKm(j.due_km)}${left != null ? ` (${left < 0 ? fmtKm(-left) + ' över' : 'om ' + fmtKm(left)})` : ''}` });
+  }
+  return out;
+}
+function partsProgress(j) {
+  const n = j.parts.length, got = j.parts.filter(p => p.status === 'kopt').length, ord = j.parts.filter(p => p.status === 'bestallt').length;
+  if (!n) return '<span class="muted">Inga delar kopplade ännu</span>';
+  if (got === n) return '<span class="badge ok">✓ Alla delar finns – redo att göras</span>';
+  return `<span class="badge warn">${got} av ${n} delar köpta${ord ? `, ${ord} beställda` : ''}</span>`;
+}
+function jobForm(j = null) {
+  const f = $('#jobForm'); jobEditing = j;
+  f.hidden = false;
+  f.title.value = j?.title || ''; f.due_date.value = j?.due_date || ''; f.due_km.value = j?.due_km || ''; f.notes.value = j?.notes || '';
+  $('#jobTypes').innerHTML = S.types.map(t => `<span class="chip ${j?.types?.includes(t) ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</span>`).join('');
+  $$('#jobTypes .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
+  $('#jobSubmit').textContent = j ? 'Spara ändring' : 'Spara jobb';
+  f.title.focus();
+}
+$('#btnNewJob').onclick = () => jobForm();
+$('#jobCancel').onclick = () => { $('#jobForm').hidden = true; jobEditing = null; };
+$('#jobShowDone').onchange = () => renderPlanJobs();
+$('#jobForm').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  const j = { ...(jobEditing || {}), car_id: jobEditing?.car_id ?? S.car.id, title: f.title.value, due_date: f.due_date.value || null,
+    due_km: f.due_km.value, notes: f.notes.value, types: $$('#jobTypes .chip.on').map(c => c.dataset.t) };
+  delete j.parts;
+  await call('save_job', j);
+  $('#jobForm').hidden = true; toast(jobEditing ? '✓ Jobbet ändrat' : '✓ Jobbet planerat'); jobEditing = null;
+  renderBuy();
+};
+async function renderPlanJobs() {
+  if (!S.car) return;
+  const all = await call('list_jobs', S.car.id, true);
+  S.allJobs = all; S.openJobs = all.filter(j => j.status !== 'klar');
+  const list = $('#jobShowDone').checked ? all : S.openJobs;
+  $('#planJobs').innerHTML = list.map(j => `<div class="card job">
+      <div class="buy-group-head"><h2>${j.status === 'klar' ? '✓ ' : '🔧 '}${esc(j.title)}</h2>
+        ${j.status === 'klar' ? `<span class="badge ok">Klar ${esc(j.done_date || '')}</span>` : jobDue(j).map(d => `<span class="badge ${d.cls}">${esc(d.text)}</span>`).join('')}</div>
+      ${j.types.length ? `<div class="chips">${j.types.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
+      ${j.notes ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(j.notes)}</div>` : ''}
+      <div class="parts">${j.parts.map(p => `<div class="buy-item ${p.status === 'kopt' ? 'done' : ''}">
+          <label class="bought" title="Markera som köpt"><input type="checkbox" data-jpart="${p.id}" ${p.status === 'kopt' ? 'checked' : ''}><span>Köpt</span></label>
+          <div><div class="title"><b>${esc(p.name)}</b>${p.qty && p.qty !== 1 ? ` ×${p.qty}` : ''}${p.part_no ? ` <span class="muted">· ${esc(p.part_no)}</span>${copyBtn(p.part_no)}` : ''}</div>
+            <div class="meta">${p.supplier ? `<span>${esc(p.supplier)}</span>` : ''}${p.price != null ? `<span>${kr(p.price)}</span>` : ''}
+              ${p.status === 'bestallt' ? `<span class="badge info">Beställd</span>` : ''}</div></div><div></div></div>`).join('')}</div>
+      <div class="progress">${partsProgress(j)}</div>
+      <div class="job-acts">${j.status !== 'klar' ? `<button class="primary small" data-jdo="${j.id}">🔧 Utför → Ny service</button>
+        <button class="ghost small" data-jadd="${j.id}">➕ Del</button>` : ''}
+        <button class="ghost small" data-jedit="${j.id}">✎ Ändra</button><button class="ghost small danger" data-jdel="${j.id}">✕</button></div>
+    </div>`).join('') || `<div class="card empty">Inga planerade jobb. Tryck <b>Nytt jobb</b> för att planera t.ex. nästa oljebyte, och knyt delar till det.</div>`;
+  const find = id => all.find(j => String(j.id) === String(id));
+  $$('[data-jpart]').forEach(b => b.onchange = async () => { await call('set_purchase_status', idOf(b.dataset.jpart), b.checked ? 'kopt' : 'att_kopa'); renderBuy(); });
+  $$('[data-jedit]').forEach(b => b.onclick = () => { jobForm(find(b.dataset.jedit)); $('#jobForm').scrollIntoView({ behavior: 'smooth' }); });
+  $$('[data-jdel]').forEach(b => b.onclick = async () => {
+    const j = find(b.dataset.jdel);
+    if (!await modal('Ta bort jobbet?', `<p><b>${esc(j.title)}</b></p>${j.parts.length ? `<p class="muted">De ${j.parts.length} delarna ligger kvar i inköpslistan.</p>` : ''}`, 'Ta bort')) return;
+    await call('delete_job', j.id); renderBuy();
+  });
+  $$('[data-jadd]').forEach(b => b.onclick = () => {
+    const j = find(b.dataset.jadd);
+    buyForm({ job_uid: j.uid, service_type: j.types[0] || null, priority: 'nasta_service', supplier: S.lastSupplier || '' });
+    openBuyForm();
+  });
+  $$('[data-jdo]').forEach(b => b.onclick = () => startJob(find(b.dataset.jdo)));
+}
+// Utför ett jobb: öppna Ny service ifylld med jobbets åtgärder, och bocka i jobbets delar
+async function startJob(j) {
+  navTo('entry');
+  S.fromJob = j;
+  $$('#typeChips .chip').forEach(c => c.classList.toggle('on', j.types.includes(c.dataset.t)));
+  renderSpecHint();
+  const f = $('#entryForm');
+  if (j.notes && !f.notes.value) f.notes.value = j.notes;
+  $('#entryTitle').textContent = 'Utför: ' + j.title;
+  await renderBuyPick(false);
+}
+async function renderJobCard() {
+  if (!S.car) return null;
+  const jobs = (await api.list_jobs(S.car.id, false)) || [];
+  if (!Array.isArray(jobs) || !jobs.length) return '';
+  const j = jobs[0], due = jobDue(j);
+  return `<div style="margin-top:8px">🔧 <b>Nästa jobb:</b> ${esc(j.title)}${due.length ? ' – ' + due.map(d => esc(d.text)).join(', ') : ''}
+    <div style="margin-top:4px">${partsProgress(j)}${jobs.length > 1 ? ` <span class="muted">+ ${jobs.length - 1} till</span>` : ''}</div></div>`;
+}
+
+// Ny service: visa öppna saker för bilen och föreslå de som hör till valda åtgärder
+async function renderBuyPick(onlyAutoCheck) {
+  const box = $('#buyPick'); if (!box || !S.car) return;
+  if (!onlyAutoCheck) {
+    // Öppna saker, plus redan köpta delar som hör till jobbet som utförs (det är nu de används)
+    const r = await api.list_purchases(S.car.id, true);
+    S.buyPickItems = (r?.items || []).filter(p => p.status !== 'kopt' || (S.fromJob && p.job_uid === S.fromJob.uid));
+  }
+  const items = S.buyPickItems || [];
+  if (!items.length) { box.innerHTML = ''; return; }
+  const types = $$('#typeChips .chip.on').map(c => c.dataset.t);
+  const prevChecked = new Set($$('#buyPick input:checked').map(i => i.dataset.id));
+  box.innerHTML = `<div class="pick-list"><b>Från inköpslistan</b> <span class="muted">– bocka i det du använde, så läggs det under Delar och bockas av som köpt</span>
+    ${items.map(p => `<label class="check"><input type="checkbox" data-id="${p.id}" ${prevChecked.has(String(p.id)) || (p.service_type && types.includes(p.service_type)) || (S.fromJob && p.job_uid === S.fromJob.uid) ? 'checked' : ''}>
+      ${esc(p.name)}${p.part_no ? ` <span class="muted">(${esc(p.part_no)})</span>${copyBtn(p.part_no)}` : ''}${p.service_type ? ` <span class="chip">${esc(p.service_type)}</span>` : ''}
+      ${p.status === 'bestallt' ? '<span class="badge info">beställd</span>' : ''}</label>`).join('')}</div>`;
+}
 
 // ---------------------------------------------------------- bilen live
 function setConn(on, mock) {
@@ -757,6 +1143,8 @@ function renderReg() {
   box.innerHTML = `<h2>Besiktning & fordonsregister</h2>
     <div class="reg-top">${reg ? `<span class="plate">${esc(reg.replace(/^([A-ZÅÄÖ]{3})(\w{3})$/, '$1 $2'))}</span>` : ''}${due}</div>
     ${v?.warning ? `<div class="msg err">${esc(v.warning)}</div>` : ''}
+    <div class="fold-head fold-link" data-fold="regdetails" data-fold-default="${v || !reg ? 'closed' : 'open'}">${v ? 'Visa registeruppgifter, historik och genvägar' : 'Hämta eller klistra in registeruppgifter'}</div>
+    <div data-fold-body="regdetails">
     ${facts.length ? `<div class="reg-facts">${facts.map(([k, x]) => `<div><span>${k}</span><b>${esc(x)}</b></div>`).join('')}</div>
       <small class="muted">Från ${esc(v.source)}, hämtat ${esc((v.fetched_at || '').replace('T', ' ').slice(0, 16))}</small>` : ''}
     ${hist.length ? `<details style="margin-top:10px"><summary>Historik i registret (${v.history.length})</summary><ul class="hist">
@@ -770,7 +1158,8 @@ function renderReg() {
         <a class="ghost small" target="_blank" rel="noopener" href="https://biluppgifter.se/fordon/${encodeURIComponent(reg)}" style="padding:7px 12px;border:1px solid var(--line);border-radius:9px">Biluppgifter ↗</a>
         ${isMobile ? `<a class="ghost small" href="${sms}" style="padding:7px 12px;border:1px solid var(--line);border-radius:9px">SMS till 71640</a>` : ''}
         <button class="ghost small" id="btnRegCopy">📋 Kopiera reg.nr</button>` : ''}
-    </div>`;
+    </div></div>`;
+  applyFolds(box);
   const f = $('#btnRegFetch'); if (f) f.onclick = async () => {
     f.disabled = true; f.textContent = 'Hämtar…';
     try { const saved = await call('fetch_vehicle_data', c.id); await loadCars(c.id); toast('✓ Registeruppgifter hämtade' + filledText(saved), 6000); renderHome(); }
@@ -883,7 +1272,7 @@ async function start(backend) {
   S.web = init.platform === 'web';
   document.body.classList.toggle('web', S.web);
   Object.assign(S, { lists: init.lists, types: init.service_types, statuses: init.statuses, config: init.config,
-    lastBackup: init.last_backup });
+    lastBackup: init.last_backup, prio: init.purchase_priority, pstatus: init.purchase_status, jstatus: init.job_status });
   await renderDrive();
   if (S.web) {
     if (api._justLoggedIn) await runSync(false);
@@ -891,7 +1280,10 @@ async function start(backend) {
   }
   await loadCars();
   const st = await api.car_status(); setConn(st.connected, st.mock);
-  go(api._justLoggedIn ? 'backup' : 'home');
+  // Startsidan är botten i historiken – bakåt därifrån lämnar appen som vanligt
+  const first = api._justLoggedIn ? 'backup' : 'home';
+  history.replaceState({ page: 'home' }, '', location.pathname + location.search);
+  if (first !== 'home') go(first); else showPage('home');
   if (!S.web && S.drive.connected) runSync(false);
   else if (S.web && !api._justLoggedIn) scheduleSync(800);
   if (S.web && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

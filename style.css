@@ -6,7 +6,8 @@
 }
 :root.dark {
   --bg: #0d1218; --panel: #161e28; --side: #0a0f15; --side-text: #aab6c4;
-  --text: #e7edf4; --muted: #8b97a6; --line: #253140; --chip: #1e2a38;
+  /* Mjukare än vitt: ljus blågrå text, rubriker något ljusare */
+  --text: #c3ccd6; --strong: #d7dee6; --muted: #8a96a5; --line: #253140; --chip: #1e2a38;
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
 }
 * { box-sizing: border-box; }
@@ -14,8 +15,9 @@
 html, body { margin: 0; height: 100%; }
 body { display: flex; font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   background: var(--bg); color: var(--text); }
-h1 { font-size: 24px; margin: 0; font-weight: 650; letter-spacing: -.01em; }
-h2 { font-size: 15px; margin: 0 0 12px; font-weight: 650; }
+h1 { font-size: 24px; margin: 0; font-weight: 650; letter-spacing: -.01em; color: var(--strong, inherit); }
+h2 { font-size: 15px; margin: 0 0 12px; font-weight: 650; color: var(--strong, inherit); }
+:root.dark b, :root.dark strong, :root.dark dd { color: var(--strong); }
 code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
 .muted { color: var(--muted); }
 a { color: var(--accent); }
@@ -25,14 +27,14 @@ td:first-child { white-space: nowrap; }
 /* Sidomeny */
 .sidebar { width: 230px; flex: none; background: var(--side); color: var(--side-text);
   display: flex; flex-direction: column; padding: 18px 12px; gap: 14px; }
-.brand { font-size: 18px; font-weight: 700; color: #fff; padding: 2px 8px; }
+.brand { font-size: 18px; font-weight: 700; color: #e3e8ee; padding: 2px 8px; }
 .logo { color: var(--accent); }
 .car-picker { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; font-size: 12px; }
-.car-picker select { background: #1b2533; color: #fff; border: 1px solid #2a3647; }
+.car-picker select { background: #1b2533; color: #dde3ea; border: 1px solid #2a3647; }
 nav { display: flex; flex-direction: column; gap: 2px; }
-nav a { padding: 9px 12px; border-radius: 9px; cursor: pointer; user-select: none; }
-nav a:hover { background: #1a2431; color: #fff; }
-nav a.active { background: var(--accent); color: #fff; }
+nav a { padding: 9px 12px; border-radius: 9px; cursor: pointer; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+nav a:hover { background: #1a2431; color: #dde3ea; }
+nav a.active { background: var(--accent); color: #eef2f6; }
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
 
 main { flex: 1; overflow: auto; padding: 26px 30px; }
@@ -59,7 +61,7 @@ textarea { resize: vertical; }
 button { font: inherit; font-weight: 600; border-radius: 9px; padding: 8px 14px; cursor: pointer;
   border: 1px solid transparent; transition: .12s; }
 button:disabled { opacity: .45; cursor: default; }
-.primary { background: var(--accent); color: #fff; }
+.primary { background: var(--accent); color: #f1f4f8; }
 .primary:hover:not(:disabled) { background: var(--accent-2); }
 .ghost { background: transparent; color: var(--text); border-color: var(--line); }
 .ghost:hover:not(:disabled) { background: var(--chip); }
@@ -150,7 +152,7 @@ th { color: var(--muted); font-weight: 600; }
 .modal-box { background: var(--panel); border-radius: 16px; padding: 22px 24px; width: min(560px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,.3); display: flex; flex-direction: column; gap: 14px; }
 .viewer { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 60; cursor: zoom-out; }
 .viewer img { max-width: 92vw; max-height: 92vh; border-radius: 8px; }
-.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px); background: #17202b; color: #fff;
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px); background: #17202b; color: #e3e8ee;
   padding: 10px 18px; border-radius: 10px; transition: .25s; z-index: 70; opacity: 0; }
 .toast.show { transform: translateX(-50%); opacity: 1; }
 .empty { color: var(--muted); text-align: center; padding: 30px; }
@@ -176,7 +178,7 @@ body.web .desktop-only { display: none !important; }
   nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px;
     font-size: 10.5px; border-radius: 10px; text-align: center; }
   nav a i { margin: 0; font-size: 20px; line-height: 1.2; }
-  nav a.active { background: transparent; color: #fff; }
+  nav a.active { background: transparent; color: #e3e8ee; }
   nav a.active i { transform: scale(1.12); }
   nav a.active span { color: #6aa5ff; font-weight: 650; }
   main { padding: 16px 12px 96px; }
@@ -223,10 +225,87 @@ body.web .desktop-only { display: none !important; }
 .swatch { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0,0,0,.25); flex: none; align-self: center; }
 .paint-info { display: flex; gap: 6px; align-items: center; font-weight: 400; min-height: 18px; }
 
+.hero.no-img { grid-template-columns: 1fr; }
+/* Formulärkontroller följer temat: mörka kryssrutor m.m. i mörkt läge, blå bock */
+:root.dark { color-scheme: dark; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+label.bought { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); cursor: pointer; min-width: 36px; }
+label.bought:has(input:checked) { color: var(--ok); }
+
+/* Rund "köpt"-knapp (inköpslista, jobb, Ny service) */
+label.bought input, #buyPick input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; margin: 0; flex: none; cursor: pointer;
+  width: 26px !important; height: 26px !important; border-radius: 50%; border: 2px solid var(--line);
+  background: transparent; display: inline-grid; place-content: center; transition: background .15s, border-color .15s, transform .1s; }
+label.bought input:hover, #buyPick input[type=checkbox]:hover { border-color: var(--accent); }
+label.bought input:active, #buyPick input[type=checkbox]:active { transform: scale(.9); }
+label.bought input:checked, #buyPick input[type=checkbox]:checked { background: var(--ok); border-color: var(--ok); }
+label.bought input::after, #buyPick input[type=checkbox]::after {
+  content: '✓'; font-size: 15px; font-weight: 800; line-height: 1; color: #fff; transform: scale(0); transition: transform .15s; }
+label.bought input:checked::after, #buyPick input[type=checkbox]:checked::after { transform: scale(1); }
+
+/* Skjutreglage för val som "Visa köpta", "Visa klara", "Gäller alla bilar" */
+label.check:not(#buyPick label) input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; margin: 0; flex: none; cursor: pointer; position: relative;
+  width: 36px !important; height: 20px !important; border-radius: 999px; background: var(--line); transition: background .15s; }
+label.check:not(#buyPick label) input[type=checkbox]::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #cfd6de; transition: transform .15s; }
+label.check:not(#buyPick label) input[type=checkbox]:checked { background: var(--accent); }
+label.check:not(#buyPick label) input[type=checkbox]:checked::after { transform: translateX(16px); background: #fff; }
+/* Hopfällbara rubriker */
+.fold-head { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 8px; }
+.fold-head::before { content: '▾'; color: var(--muted); font-size: 12px; width: 12px; transition: transform .15s; }
+.fold-head.closed::before { transform: rotate(-90deg); }
+.fold-head .fold-sum { font-weight: 400; font-size: 12.5px; }
+.fold-head > button { margin-left: auto; }
+h2.fold-head { margin-bottom: 10px; }
+h2.fold-head.closed { margin-bottom: 0; }
+.fold-link { margin-top: 8px; font-size: 13px; color: var(--accent); }
+.fold-link.fold-head::before { color: var(--accent); }
+
+/* Kopiera, specifikationer, hopfällda avsnitt */
+button.copy { padding: 1px 6px; font-size: 12px; line-height: 1.5; border: 1px solid var(--line); background: transparent;
+  color: var(--muted); border-radius: 6px; margin-left: 4px; vertical-align: baseline; font-weight: 400; }
+button.copy:hover { color: var(--text); background: var(--chip); }
+.spec-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 18px; }
+.spec-list div { display: flex; flex-direction: column; font-size: 13.5px; }
+.spec-list span.k { color: var(--muted); font-size: 12px; }
+.spec-edit { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; }
+.spec-edit .custom { display: flex; gap: 6px; }
+.spec-edit .custom input:first-child { width: 40%; }
+#specHint .pick-list { margin-top: 6px; }
+details.fold { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+details.fold summary { cursor: pointer; font-weight: 650; }
+details.fold[open] summary { margin-bottom: 10px; }
+
+/* Inköpslista */
+label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-weight: 500; }
+label.check input { width: 18px; height: 18px; }
+label.check { font-size: 13px; }
+.buy-list { display: flex; flex-direction: column; gap: 14px; }
+.buy-group-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.buy-group-head h2 { margin: 0; flex: 1; }
+.buy-item { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.buy-item:first-of-type { border-top: none; }
+.buy-item input[type=checkbox] { width: 22px; height: 22px; }
+.buy-item .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; align-items: center; font-size: 12.5px; }
+.buy-item.done .title { text-decoration: line-through; color: var(--muted); }
+.buy-item .acts { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+.buy-item .acts button, .buy-item .acts a { padding: 4px 8px; font-size: 12.5px; }
+.badge.akut { background: rgba(214,69,69,.15); color: var(--bad); }
+.job .progress { margin-top: 8px; font-size: 13px; }
+.job .parts { margin-top: 6px; }
+.job .parts .buy-item { padding: 6px 0; }
+.job-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.pick-list { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; }
+.pick-list label.check { margin: 4px 0; font-weight: 400; }
+
 /* Besiktning & register */
 .reg-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .plate { font: 700 20px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; background: #fff; color: #111;
   border: 2px solid #111; border-left: 14px solid #1d4ea3; border-radius: 6px; padding: 6px 12px; white-space: nowrap; }
+:root.dark .plate { background: #dcdcd4; border-color: #0b0b0b; }
 .due { display: flex; flex-direction: column; }
 .due b { font-size: 18px; }
 .reg-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 18px; margin: 14px 0 6px; }
