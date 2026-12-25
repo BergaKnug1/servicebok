@@ -1090,6 +1090,8 @@ $('#cfgForm').onsubmit = async e => {
 };
 
 // ------------------------------------------------- besiktning & register
+// Transportstyrelsens sms-tjänst "Vem äger fordonet?" byter nummer vid årsskiftet 2026/2027 (svensk tid).
+const smsNumber = () => Date.now() < Date.parse('2027-01-01T00:00:00+01:00') ? '71640' : '72123';
 function addMonths(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); }
 function nextInspection(c) {
   if (c.next_inspection) return { date: c.next_inspection, how: c.vehicle_info?.inspection_valid_until === c.next_inspection ? 'enligt registret' : 'inlagt av dig' };
@@ -1139,7 +1141,7 @@ function renderReg() {
     .filter(f => f[1] != null && f[1] !== '') : [];
   const hist = v?.history || [];
   const isMobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
-  const sms = reg ? (/iPhone|iPad/i.test(navigator.userAgent) ? `sms:71640&body=${reg}` : `sms:71640?body=${reg}`) : '';
+  const sms = reg ? (/iPhone|iPad/i.test(navigator.userAgent) ? `sms:${smsNumber()}&body=${reg}` : `sms:${smsNumber()}?body=${reg}`) : '';
   box.innerHTML = `<h2>Besiktning & fordonsregister</h2>
     <div class="reg-top">${reg ? `<span class="plate">${esc(reg.replace(/^([A-ZÅÄÖ]{3})(\w{3})$/, '$1 $2'))}</span>` : ''}${due}</div>
     ${v?.warning ? `<div class="msg err">${esc(v.warning)}</div>` : ''}
@@ -1156,7 +1158,7 @@ function renderReg() {
       ${v ? '<button class="ghost small" id="btnRegImport">Importera besiktningar till serviceboken</button>' : ''}
       ${reg ? `<a class="ghost small" target="_blank" rel="noopener" href="https://www.transportstyrelsen.se/sv/vagtrafik/fordon/fordons-agaruppgift/sok-fordons-och-agaruppgifter/" style="padding:7px 12px;border:1px solid var(--line);border-radius:9px">Transportstyrelsen ↗</a>
         <a class="ghost small" target="_blank" rel="noopener" href="https://biluppgifter.se/fordon/${encodeURIComponent(reg)}" style="padding:7px 12px;border:1px solid var(--line);border-radius:9px">Biluppgifter ↗</a>
-        ${isMobile ? `<a class="ghost small" href="${sms}" style="padding:7px 12px;border:1px solid var(--line);border-radius:9px">SMS till 71640</a>` : ''}
+        ${isMobile ? `<a class="ghost small" href="${sms}" style="padding:7px 12px;border:1px solid var(--line);border-radius:9px">SMS till ${smsNumber()}</a>` : ''}
         <button class="ghost small" id="btnRegCopy">📋 Kopiera reg.nr</button>` : ''}
     </div></div>`;
   applyFolds(box);
@@ -1187,7 +1189,7 @@ const FILLED_SV = { vin: 'VIN', regnr: 'reg.nr', model: 'modell', year: 'årsmod
 const filledText = saved => saved?.filled?.length ? ` · Ifyllt i Min bil: ${saved.filled.map(k => FILLED_SV[k] || k).join(', ')}` : '';
 async function pasteVehicleInfo(c) {
   const html = `<ol class="muted" style="margin:0 0 10px 18px;padding:0">
-      <li>Öppna bilens sida hos <b>Biluppgifter</b> eller <b>Transportstyrelsen</b> (eller sms-svaret från 71640).</li>
+      <li>Öppna bilens sida hos <b>Biluppgifter</b> eller <b>Transportstyrelsen</b> (eller sms-svaret från ${smsNumber()}).</li>
       <li>Markera allt (Ctrl+A / <i>Markera alla</i>) och kopiera.</li>
       <li>Klistra in här nedanför.</li></ol>
     <textarea id="pasteText" class="paste-box" placeholder="Klistra in texten här…"></textarea>
