@@ -440,7 +440,7 @@ class Api:
         p = self._save_dialog(f"servicebok_backup_{datetime.now():%Y%m%d_%H%M}.zip", ("Zip (*.zip)",))
         if not p:
             return {"path": None}
-        return {"path": str(self._lb.backup_zip(p))}
+        return self._lb.backup_zip(p)
 
     @safe
     def export_pdf(self, car_id):

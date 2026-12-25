@@ -821,10 +821,12 @@ class Logbook:
         return sig
 
     # ---------------------------------------------------- backup / export
-    def backup_zip(self, target: str | Path) -> Path:
+    def backup_zip(self, target: str | Path) -> dict:
         """Zip med servicebok.db (för datorn), servicebok.json + filer/<uid> (för synk/mobil)
-        och de vanliga mapparna bilagor/, bilar/, snapshots/."""
+        och de vanliga mapparna bilagor/, bilar/, snapshots/.
+        missing = antal kvitton/bilder som inte finns på datorn och därför inte kom med."""
         target = Path(target)
+        missing = 0
         self.db.commit()
         tmp_db = self.data_dir / "_backup_tmp.db"
         bck = sqlite3.connect(tmp_db)
@@ -837,13 +839,15 @@ class Logbook:
                 p = self.file_path_for_uid(uid)
                 if p:
                     z.write(p, f"filer/{uid}{ext}")
+                else:
+                    missing += 1
             for p in self.data_dir.rglob("*"):
                 if (p.is_file() and p.suffix != ".db" and p.name != tmp_db.name
                         and p.resolve() != target.resolve() and p.parent.name != "thumbs"
                         and p.name != "google_token.json"):
                     z.write(p, p.relative_to(self.data_dir))
         tmp_db.unlink(missing_ok=True)
-        return target
+        return {"path": str(target), "missing": missing}
 
     def import_zip(self, path: str | Path) -> dict:
         """Slår ihop en backup (från datorn eller mobilen) med loggboken. Skriver inte över."""
