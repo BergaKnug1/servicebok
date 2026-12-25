@@ -13,15 +13,18 @@
 </head>
 <body>
 <h1>Integritetspolicy för Servicebok</h1>
-<p class="muted">Senast uppdaterad: 2026-11-14</p>
+<p class="muted">Senast uppdaterad: 2026-12-25</p>
 
 <p>Servicebok är ett privat verktyg för att föra en servicebok för egna bilar (serviceposter, kvitton och bilder).
-Appen har ingen egen server och ingen tillverkare eller tredje part tar emot dina uppgifter.</p>
+Appen har ingen egen server. Dina uppgifter lämnar bara enheten när du själv väljer det: till din egen Google Drive om du slår på synk,
+och bilens registreringsnummer till Biluppgifter eller Transportstyrelsen om du söker fordonsuppgifter där.</p>
 
 <h2>Vilka uppgifter som hanteras</h2>
 <ul>
   <li>Det du själv skriver in: bilar, VIN, mätarställning, serviceposter, anteckningar och kostnader.</li>
   <li>Filer du själv lägger till: kvitton, foton och dokument.</li>
+  <li>Fordonsuppgifter som du själv hämtar, klistrar in eller läser från bilen, t.ex. besiktningar, ägarbyten och skatt.</li>
+  <li>Din API-nyckel till Biluppgifter, om du har lagt in en.</li>
 </ul>
 
 <h2>Var uppgifterna lagras</h2>
@@ -33,32 +36,57 @@ Appen har ingen egen server och ingen tillverkare eller tredje part tar emot din
 <h2>Google-användardata</h2>
 <p>Appen begär endast behörigheten <code>https://www.googleapis.com/auth/drive.file</code>. Den ger tillgång
 <b>enbart till filer som Servicebok själv har skapat</b> – appen kan inte se eller läsa några andra filer i din Google Drive.
-Uppgifterna används enbart för att synka din servicebok mellan dina egna enheter. De säljs inte, delas inte med någon,
-används inte för reklam och skickas inte till någon annan server än Googles egna.</p>
+Uppgifterna används enbart för att synka din servicebok mellan dina egna enheter. De säljs inte, används inte
+för reklam och skickas inte till någon annan server än Googles egna, med ett undantag: bilens registreringsnummer, när du själv söker
+fordonsuppgifter enligt nedan.</p>
 <p>Servicebok följer <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
 inklusive kraven på begränsad användning (Limited Use).</p>
 
 <h2>Andra tjänster</h2>
-<p>När du väljer "Hämta bild på riktig bil" görs en sökning på Wikimedia Commons med bilens modellbeteckning.
-Inga personuppgifter skickas med.</p>
+<p>Utöver Google kontaktar appen bara tjänsterna nedan. Precis som när du besöker en webbplats ser de också din IP-adress.</p>
+<ul>
+  <li><b>Biluppgifter (biluppgifter.se)</b> – valfritt. Om du har lagt in en egen API-nyckel och väljer "Hämta från registret" skickas
+    bilens registreringsnummer och din API-nyckel dit. Svaret sparas i din servicebok och följer med i synken om du har slagit på den.
+    Länken "Biluppgifter" öppnar bilens sida hos dem, och då skickas registreringsnumret i webbadressen, även utan API-nyckel.</li>
+  <li><b>Transportstyrelsen</b> – valfritt. Länken öppnar bara deras söksida, inga uppgifter skickas med. I mobilen kan du också öppna ett
+    färdigt sms med registreringsnumret. Det skickas först när du själv trycker på skicka, och då ser de även ditt telefonnummer.</li>
+  <li><b>GitHub Pages</b> – när du använder appen i webbläsaren eller mobilen hämtas själva appen härifrån. GitHub loggar besökarens
+    IP-adress av säkerhetsskäl. Inget ur din servicebok skickas dit.</li>
+</ul>
+<p>Hos Biluppgifter, Transportstyrelsen och GitHub gäller deras egna integritetspolicyer.</p>
 
 <h2>Radera dina uppgifter</h2>
 <p>Du kan när som helst radera mappen "Servicebok" i din Google Drive och ta bort appens åtkomst på
 <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
-Lokala uppgifter raderas genom att du tar bort programmets datamapp eller appen från telefonen.</p>
+Lokala uppgifter raderas genom att du tar bort programmets datamapp eller appen från telefonen.
+API-nyckeln till Biluppgifter tar du bort genom att tömma fältet under "Bil" och spara.</p>
 
 <hr>
 
 <h1>Privacy Policy for Servicebok</h1>
 <p>Servicebok is a private tool for keeping a service log for your own cars (service entries, receipts and photos).
-It has no server of its own and no third party receives your data.</p>
+It has no server of its own. Your data only leaves your device when you choose to send it: to your own Google Drive if you enable sync,
+and your car's registration number to Biluppgifter or Transportstyrelsen (the Swedish Transport Agency) if you look up vehicle data there.</p>
 <p><b>Storage:</b> data is stored on your own device and, if you enable sync, in a "Servicebok" folder in your own Google Drive.</p>
 <p><b>Google user data:</b> the app only requests the <code>drive.file</code> scope, which grants access solely to files created by
-Servicebok itself. The data is used only to sync your service log between your own devices. It is never sold, shared, used for
-advertising or sent to any server other than Google's. Servicebok complies with the
+Servicebok itself. The data is used only to sync your service log between your own devices. It is never sold, used for
+advertising or sent to any server other than Google's, with one exception: your car's registration number, when you look up vehicle data
+as described below. Servicebok complies with the
 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p><b>Other services:</b> besides Google, the app only contacts the services below. As with any website you visit, they also see your IP address.</p>
+<ul>
+  <li><b>Biluppgifter (biluppgifter.se)</b> – optional. If you have added your own API key and choose "Hämta från registret", your car's
+    registration number and your API key are sent there. The reply is saved in your service log and included in sync if you have enabled it.
+    The "Biluppgifter" link opens your car's page on their site, which sends the registration number in the web address, even without an API key.</li>
+  <li><b>Transportstyrelsen</b> – optional. The link only opens their search page and sends no data. On a phone you can also open a
+    pre-filled text message with the registration number. It is sent only when you press send, and they then also see your phone number.</li>
+  <li><b>GitHub Pages</b> – when you use the app in a browser or on a phone, the app itself is loaded from here. GitHub logs visitors'
+    IP addresses for security purposes. Nothing from your service log is sent there.</li>
+</ul>
+<p>Biluppgifter, Transportstyrelsen and GitHub each have their own privacy policies.</p>
 <p><b>Deletion:</b> delete the "Servicebok" folder in your Google Drive and revoke access at
-<a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+<a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
+To remove your Biluppgifter API key, clear the field under "Bil" and save.</p>
 
 <p class="muted" style="margin-top:40px"><a href="./">← Tillbaka till Servicebok</a></p>
 </body>
