@@ -304,7 +304,7 @@ $('#btnCamera').onclick = () => $('#cameraInput').click();
 $('#cameraInput').onchange = e => { addFiles([...e.target.files].map((f, i) => f.name && f.name !== 'image.jpg' ? f
   : new File([f], `kvitto_${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}${i ? '_' + i : ''}.jpg`, { type: f.type })));
   e.target.value = ''; };
-$('#fileInput').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+$('#fileInput').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };   // kopia: listan töms när value nollställs
 $('#viewer').onclick = () => closeViewer();
 
 $('#entryForm').onsubmit = async e => {
