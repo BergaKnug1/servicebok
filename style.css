@@ -139,7 +139,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* Live */
 .msg { margin-top: 10px; font-size: 13px; }
-.msg.err { color: var(--bad); } .msg.ok { color: var(--ok); }
+.msg.err { color: var(--bad); } .msg.ok { color: var(--ok); } .msg.warn { color: #b07800; }
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
 th { color: var(--muted); font-weight: 600; }
