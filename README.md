@@ -132,3 +132,4 @@ Ha batteriladdare ansluten och tändningen på. Programmet kodar och flashar ald
 | `windows/ediabas_bridge.py` | 32-bitars brygga till EDIABAS `api32.dll` (plus demoläge) |
 | `windows/profiles/*.json` | Plattformsprofiler med jobbnamn |
 | `windows/tools/build_web.py` | Bygger `vin_data.js`, `config.js` och ikoner |
+| `verkstad.json`, `windows/tools/build_verkstad.*` | Gör att Verkstad kan bygga och starta Windows-programmet |

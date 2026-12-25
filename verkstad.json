@@ -1,0 +1,22 @@
+{
+  "name": "BMW Servicebok",
+  "description": "Servicebok för bilarna, med kvitton, bilder och EDIABAS",
+  "category": "Bil och garage",
+  "kind": "python",
+  "build": "windows/tools/build_verkstad.bat",
+  "run": "Starta Servicebok.bat",
+  "persist": [
+    "config.json"
+  ],
+  "env": {
+    "SERVICEBOK_DATA": "{data}"
+  },
+  "about": "Lokal servicebok för BMW och andra bilar. För BMW i F-serien kan den också läsa och skriva servicehistoriken i bilen via ENET-kabel och EDIABAS. Datorns loggbok är huvudkällan: ett verkstadsbesök kan skriva över historiken i bilen, men här finns allt kvar och kan skrivas tillbaka.",
+  "features": [
+    "Flera bilar, med VIN-avkodning och foto av modellen",
+    "Serviceposter med km, delar, kostnad och anteckningar – kvitton och bilder dras in",
+    "Påminnelse om besiktning och inklistrade fordonsuppgifter",
+    "Backup, PDF-export och synk med mobilen via Google Drive",
+    "Läser och skriver servicehistorik i bilen (F-serien, ENET + EDIABAS)"
+  ]
+}
