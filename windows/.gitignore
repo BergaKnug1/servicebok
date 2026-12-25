@@ -1,0 +1,8 @@
+# Användardata och datorns inställningar (Google-hemlighet, API-nyckel, sökvägar)
+data/
+config.json
+research/
+# Kopia av gränssnittet som app.py skapar vid start
+ui/
+__pycache__/
+*.pyc
