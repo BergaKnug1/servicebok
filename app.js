@@ -758,7 +758,12 @@ $('#btnSaveRes').onclick = async () => {
 
 // ---------------------------------------------------------- backup
 $('#btnBackup').onclick = async () => {
-  const r = await call('backup_zip'); if (r.path) { $('#backupMsg').className = 'msg ok'; $('#backupMsg').textContent = '✓ ' + r.path; }
+  const r = await call('backup_zip'); if (!r.path) return;
+  const n = r.missing || 0;   // kvitton/bilder som bara finns på en annan enhet eller i Drive
+  $('#backupMsg').className = 'msg ' + (n ? 'warn' : 'ok');
+  $('#backupMsg').textContent = n
+    ? `⚠ Backupen är sparad men inte komplett: ${n} ${n === 1 ? 'fil (kvitto eller bild) saknas' : 'filer (kvitton eller bilder) saknas'} i ${r.path}.`
+    : '✓ ' + r.path;
 };
 $('#btnPdf').onclick = async () => {
   const r = await call('export_pdf', S.car.id); if (r.path) { $('#pdfMsg').className = 'msg ok'; $('#pdfMsg').textContent = '✓ ' + r.path; }
