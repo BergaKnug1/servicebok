@@ -32,8 +32,8 @@ Hämta hela repot, inte bara `windows/`. Programmet kopierar gränssnittet från
 Fyll i **registreringsnummer** och gärna **nästa besiktning senast** under *Bil*. På startsidan visar kortet *Besiktning & fordonsregister* när nästa besiktning ska vara gjord, med en påminnelse när det är mindre än 30 dagar kvar.
 - **Utan kostnad:**
   - Om du inte har fyllt i något datum räknas nästa besiktning ut som senaste besiktningsposten + 14 månader, vilket gäller de flesta bilar äldre än 5 år. Kontrollera alltid med registret.
-  - Genvägarna öppnar Transportstyrelsen ("Fordonsuppgifter – sök med registreringsnummer") och Biluppgifter.se för bilen. I mobilen finns också *SMS till 71640* (Transportstyrelsens sms-tjänst).
-- **Klistra in (gratis):** öppna bilens sida hos Biluppgifter eller Transportstyrelsen, eller sms-svaret från 71640. Markera allt, kopiera och tryck **📋 Klistra in fordonsuppgifter**.
+  - Genvägarna öppnar Transportstyrelsen ("Fordonsuppgifter – sök med registreringsnummer") och Biluppgifter.se för bilen. I mobilen finns också *SMS till 71640* (Transportstyrelsens sms-tjänst). Från 1 januari 2027 är numret 72123 och varje sms kostar 0,49 kr.
+- **Klistra in (gratis):** öppna bilens sida hos Biluppgifter eller Transportstyrelsen, eller sms-svaret från 71640 (72123 från 1 januari 2027). Markera allt, kopiera och tryck **📋 Klistra in fordonsuppgifter**.
   - Appen hittar senaste besiktning, nästa besiktning och besiktningsperiod, mätarställning (mil räknas om till km), antal ägare, senaste ägarbyte, status, skatt och historik.
   - Du ser vad som hittades innan du sparar.
   - Appen gör inga egna anrop till sidorna, utan läser bara texten du klistrar in.
