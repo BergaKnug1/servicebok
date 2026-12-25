@@ -1,0 +1,19 @@
+{
+  "name": "F-serien (CAS4) – F01/F02/F06/F07/F10/F11/F12/F13/F25/F26",
+  "verified": false,
+  "note": "Jobb- och SGBD-namn är KANDIDATER, inte verifierade. Appen provar dem i tur och ordning. Använd fliken Utforska för att hitta rätt namn på din bil och skriv in dem här. Sätt verified=true först när läsning fungerar och du har kontrollerat skrivjobbet.",
+  "explore_patterns": ["cas4*", "d_cas*", "kombi*", "d_kombi*", "fem*", "bdc*", "*cbs*"],
+  "read": {
+    "vin":     {"sgbd": ["d_cas", "cas4_2", "cas4"], "job": ["C_FG_LESEN", "STATUS_FAHRGESTELLNUMMER"], "field": ["FG_NR", "FAHRGESTELLNUMMER", "STAT_FG_NR"]},
+    "fa":      {"sgbd": ["d_cas", "cas4_2", "cas4"], "job": ["C_FA_LESEN", "FA_LESEN"], "field": ["FAHRZEUGAUFTRAG", "FA", "STAT_FA"]},
+    "mileage": {"sgbd": ["d_kombi", "kombi02", "kombi"], "job": ["STATUS_KILOMETERSTAND", "STATUS_GESAMTWEGSTRECKE"], "field": ["STAT_KILOMETERSTAND_WERT", "STAT_GESAMTWEGSTRECKE_WERT", "KILOMETERSTAND"]},
+    "cbs":     {"sgbd": ["d_kombi", "kombi02", "kombi"], "job": ["STATUS_CBS_INFO", "CBS_INFO_LESEN"],
+                "fields": {"type": ["CBS_TYP", "STAT_CBS_TYP_TEXT"], "percent": ["CBS_VERFUEGBARKEIT_PROZENT", "STAT_CBS_VERFUEGBARKEIT_WERT"], "km": ["CBS_RESTSTRECKE_KM", "STAT_CBS_RESTSTRECKE_WERT"], "date": ["CBS_DATUM", "STAT_CBS_DATUM"]}},
+    "history": {"sgbd": ["d_cas", "cas4_2", "cas4"], "job": ["STATUS_SERVICEHISTORIE", "SERVICEHISTORIE_LESEN"],
+                "fields": {"date": ["DATUM", "STAT_DATUM", "SH_DATUM"], "km": ["KM", "STAT_KM", "SH_KM"], "type": ["TYP", "STAT_TYP_TEXT", "SH_TYP"]}}
+  },
+  "write": {
+    "history_add": null,
+    "_example_history_add": {"sgbd": "cas4_2", "job": "NAMN_FRAN_UTFORSKA", "args": "{date_dmy};{km};{types}"}
+  }
+}
