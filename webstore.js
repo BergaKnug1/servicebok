@@ -398,6 +398,8 @@
     return id ? dDownload(id) : null;
   }
 
+  // Finns det något här som inte är uppladdat? Jämför med läget vid senaste lyckade synken.
+  const hasUnsynced = async () => signature(await exportState()) !== await meta('synced_sig');
   let syncing = null;
   async function driveSync() {
     if (syncing) return syncing;
@@ -411,19 +413,20 @@
         attList = await dList(att); const byUid = uidMap(attList);
         const fetchFile = async (uid, ext) => { const id = attList[uid + (ext || '')] || byUid[uid]; return id ? dDownload(id) : null; };
         if (remote) Object.assign(st, await mergeState(remote, fetchFile, false));
+        // Läs av läget före filerna: det som ändras under tiden räknas som osynkat och tas nästa gång
+        const local = await exportState();
         for (const [uid, ext] of Object.entries(await localFileUids())) {
           if (byUid[uid]) continue;
           const blob = await get('files', uid);
           if (blob) { await dUpload(uid + ext, att, blob, 'application/octet-stream'); st.uploaded_files++; }
         }
-        const local = await exportState();
         if (signature(local) !== signature(remote)) {
           if (fid && (await dVersion(fid)) !== ver) continue;
           await dUpload('servicebok.json', root, new Blob([JSON.stringify(local)], { type: 'application/json' }), 'application/json', fid);
           st.uploaded_state = true;
         }
         const when = new Date().toLocaleString('sv-SE').slice(0, 16);
-        await meta('last_sync', when);
+        await meta('last_sync', when); await meta('synced_sig', signature(local));
         return { ok: true, stats: st, last_sync: when };
       }
       throw new Error('Synken krockade flera gånger i rad med en annan enhet. Försök igen.');
@@ -756,10 +759,10 @@
     // Google Drive
     async drive_status() {
       return { configured: !!(await clientId()), connected: !!localStorage.sbDriveConnected,
-        token_valid: driveTokenValid(), last_sync: await meta('last_sync') };
+        token_valid: driveTokenValid(), last_sync: await meta('last_sync'), unsynced: await hasUnsynced() };
     },
     async drive_connect() { await driveLogin(); },
-    async drive_disconnect() { localStorage.removeItem('sbToken'); localStorage.removeItem('sbDriveConnected'); driveIds = attList = null; return { ok: true }; },
+    async drive_disconnect() { localStorage.removeItem('sbToken'); localStorage.removeItem('sbDriveConnected'); driveIds = attList = null; await del('meta', 'synced_sig'); return { ok: true }; },
     async drive_sync() {
       if (!driveTokenValid()) { await driveLogin(); }
       try { return await driveSync(); }

@@ -773,20 +773,36 @@ $('#btnImport').onclick = async () => {
 };
 
 // ---------------------------------------------------------- google drive
-async function renderDrive() {
-  const d = S.drive = await api.drive_status() || {};
-  const b = $('#syncBadge');
+// Vad märket ska visa: [klass, text, förklaring]. Grönt bara när allt här är uppladdat.
+function syncState(d) {
+  const last = d.last_sync ? 'Senast synkad ' + d.last_sync : '';
+  const err = d.error || S.syncError;
+  const waiting = 'Det finns ändringar som inte är uppladdade till Google Drive.';
+  if (syncBusy) return ['info', '☁ Synkar…', ''];
+  if (S.web && !navigator.onLine) return d.unsynced ? ['warn', '☁ Ej synkad – offline', waiting] : ['off', '☁ Offline', last];
+  if (S.web && !d.token_valid) return d.unsynced ? ['warn', '☁ Ej synkad – logga in', waiting + ' Tryck för att logga in igen.'] : ['ok', '☁ Synkad', last];
+  if (err) return ['warn', '☁ Ej synkad', err];
+  return d.unsynced ? ['warn', '☁ Ej synkad', waiting] : ['ok', '☁ Synkad', last];
+}
+let syncRender = 0;
+async function renderSync() {
+  const n = ++syncRender, status = await api.drive_status() || {};
+  if (n !== syncRender) return;      // en nyare uppdatering är på väg
+  const d = S.drive = status, b = $('#syncBadge'), [cls, label, title] = syncState(d);
   b.hidden = !d.connected;
-  b.className = 'badge ' + (d.error ? 'warn' : 'ok');
-  b.textContent = d.error ? '☁ Ej synkad' : '☁ Synkad';
-  b.title = d.last_sync ? 'Senast synkad ' + d.last_sync : '';
+  b.className = 'badge ' + cls; b.textContent = label; b.title = title;
   $('#btnDriveConnect').hidden = !!d.connected;
   $('#btnDriveSync').hidden = $('#btnDriveDisconnect').hidden = !d.connected;
   let txt = !d.configured ? 'Inte inställt ännu – fyll i Google-inställningarna nedan (se README).'
     : d.connected ? `Inloggad. ${d.last_sync ? 'Senast synkad ' + d.last_sync + '.' : 'Inte synkad än.'}` : 'Inte inloggad.';
-  if (S.web && d.connected && !d.token_valid) txt += ' Tryck Synka nu för att logga in igen (Google kräver det varje timme).';
+  if (d.connected && d.unsynced) txt += ' Det finns ändringar som inte är uppladdade än.';
+  if (S.web && d.connected && !navigator.onLine) txt += ' Du är offline.';
+  else if (S.web && d.connected && !d.token_valid) txt += ' Tryck Synka nu för att logga in igen (Google kräver det varje timme).';
   if (S.web && !d.connected) txt += ' Tips: på iPhone kan Safari radera webbappars data efter flera veckor utan användning – Drive-synk eller backup skyddar mot det.';
   $('#driveStatus').textContent = txt;
+}
+async function renderDrive() {
+  await renderSync();
   const g = $('#googleForm');
   g.google_web_client_id.value = S.config.google_web_client_id || '';
   g.google_client_id.value = S.config.google_client_id || '';
@@ -798,24 +814,27 @@ function scheduleSync(delay = 4000) {
   clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(false), delay);
 }
 async function runSync(manual) {
-  if (syncBusy) return; syncBusy = true;
+  if (syncBusy) return;
+  if (manual && S.web && !navigator.onLine) { toast('Du är offline. Prova igen när du har nät.'); return; }
+  syncBusy = true;
   const b = $('#syncBadge'); b.hidden = false; b.className = 'badge info'; b.textContent = '☁ Synkar…';
   try {
     const r = manual ? await api.drive_sync() : await (S.web ? api.drive_sync_silent() : api.drive_sync());
-    if (r && r.skipped) { await renderDrive(); return; }
+    if (r && r.skipped) return;
     if (r && r.ok === false) throw new Error(r.error);
-    S.drive.error = null;
+    S.syncError = null;
     const s = r.stats || {};
     if ((s.cars || s.entries || s.attachments || s.snapshots || s.files) && !$('#page-entry').classList.contains('active')) {
       await loadCars(S.car?.id); const p = $('.page.active').id.replace('page-', ''); if (p !== 'live') go(p);
     }
     if (manual) toast('✓ Synkad med Google Drive');
   } catch (e) {
-    S.drive.error = e.message;
+    S.syncError = e.message;
     if (manual) toast('⚠ ' + e.message, 6000);
   } finally {
     syncBusy = false; await renderDrive();
-    if (S.drive.error) { b.className = 'badge warn'; b.textContent = '☁ Ej synkad'; b.title = S.drive.error; }
+    // Något ändrades medan synken pågick: ta det i en ny omgång
+    if (S.drive.unsynced && S.drive.token_valid && navigator.onLine && !S.syncError) scheduleSync();
   }
 }
 $('#btnDriveConnect').onclick = async () => {
@@ -835,7 +854,8 @@ $('#googleForm').onsubmit = async e => {
   if (!S.web) Object.assign(cfg, { google_client_id: f.google_client_id.value, google_client_secret: f.google_client_secret.value });
   S.config = { ...S.config, ...(await call('save_config', cfg)) }; toast('✓ Google-inställningar sparade'); renderDrive();
 };
-window.addEventListener('online', () => scheduleSync(1000));
+window.addEventListener('online', () => { if (api) renderSync(); scheduleSync(1000); });
+window.addEventListener('offline', () => { if (api) renderSync(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(500); });
 
 function backupReminder() {
@@ -1271,6 +1291,7 @@ async function start(backend) {
   const init = await call('init');
   S.web = init.platform === 'web';
   document.body.classList.toggle('web', S.web);
+  if (S.web) api._onChange(renderSync);      // märket uppdateras direkt när något sparas
   Object.assign(S, { lists: init.lists, types: init.service_types, statuses: init.statuses, config: init.config,
     lastBackup: init.last_backup, prio: init.purchase_priority, pstatus: init.purchase_status, jstatus: init.job_status });
   await renderDrive();
