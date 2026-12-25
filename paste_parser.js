@@ -1,5 +1,5 @@
 // Tolkar text som användaren själv har kopierat från t.ex. Biluppgifter.se, Transportstyrelsens
-// fordonsuppgifter eller sms-svaret från 71640. Inga anrop görs – bara textanalys.
+// fordonsuppgifter eller svaret från deras sms-tjänst. Inga anrop görs – bara textanalys.
 // Letar efter kända rubriker ("Senaste besiktning", "Antal ägare" …) och datum/tal intill dem.
 (function (root) {
   'use strict';
